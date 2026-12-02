@@ -137,7 +137,7 @@ spray.frustumCulled = false;
 scene.add(spray);
 let sprayHead = 0;
 
-function emitSpray(x, y, z, vx, vy, vz) {
+export function emitSpray(x, y, z, vx, vy, vz) {
   const i = sprayHead;
   sprayHead = (sprayHead + 1) % SPRAY_N;
   sprayPos[i * 3] = x; sprayPos[i * 3 + 1] = y; sprayPos[i * 3 + 2] = z;

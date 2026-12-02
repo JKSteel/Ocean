@@ -71,10 +71,27 @@ export const megaMaterial = new THREE.ShaderMaterial({
       return mix(shape, 0.06, far);
     }
 
+    // Engraved seams on a grid, with every cell's lines nudged by a hash so
+    // it reads as cut stone rather than graph paper. Returns 0 in a groove.
+    float seams(vec2 uv, float cell, float width, float fp){
+      vec2 c = floor(uv / cell);
+      vec2 f = fract(uv / cell);
+      float h = hash21(c + 31.0);
+      // some cells merge with a neighbour: skip one of their lines
+      float gx = min(f.x, 1.0 - f.x) * cell, gy = min(f.y, 1.0 - f.y) * cell;
+      if (h < 0.3) gx = 1e3;
+      else if (h < 0.5) gy = 1e3;
+      float g = min(gx, gy);
+      float w = max(width, fp * 0.75);
+      return mix(smoothstep(0.0, w, g), 1.0, smoothstep(0.3, 1.0, fp / cell));
+    }
+
     void main(){
       vec3 N = normalize(vN);
       vec3 V = normalize(uEye - vWorld);
       if (dot(N, V) < 0.0) N = -N;
+      vec2 fuv = faceCoords(vLocal, vLN);
+      float ffp = length(fwidth(fuv));
 
       // ── albedo ──
       vec3 base = uStone * (1.0 + vTint * 0.16);
@@ -90,13 +107,24 @@ export const megaMaterial = new THREE.ShaderMaterial({
       float wet = 1.0 - smoothstep(0.5, 11.0, vWorld.y + (mossN - 0.5) * 4.0);
       base = mix(base, uAlgae, wet * 0.75);
 
+      // close-range surface: two scales of cut seams and streaks of grime
+      // running down from every ledge — what makes a 5 m panel read as stone
+      float s1 = seams(fuv, 1.6, 0.05, ffp);
+      float s2 = seams(fuv + 0.8, 0.55, 0.025, ffp);
+      float grime = fbm(vec2(fuv.x * 0.6, fuv.y * 0.04) + 3.0);
+      float detail = mix(1.0, 0.55, 1.0 - s1) * mix(1.0, 0.8, 1.0 - s2);
+      detail *= 0.85 + 0.3 * grime * (1.0 - abs(N.y));
+      base *= mix(detail, 1.0, smoothstep(0.5, 2.0, ffp));
+
       // ── light ──
       float sunD = max(dot(N, uSunDir), 0.0);
       float sky  = 0.5 + 0.5 * N.y;
+      // Sky light: the whole dome, not just the zenith colour — at midday
+      // that's most of what lights a face turned away from the sun.
+      vec3 skyAmb = mix(uHorizon, uZenith, 0.45) * 1.5;
       vec3 light = uSunColor * sunD * 1.35
-                 + uZenith * sky * 0.75
-                 + uHorizon * (1.0 - abs(N.y)) * 0.25
-                 + uGround * (1.0 - sky) * 0.6;
+                 + skyAmb * (0.35 + 0.65 * sky)
+                 + uGround * (1.0 - sky) * 0.8;
       vec3 col = base * light * vAo;
 
       // rim from the sky so silhouettes separate
@@ -107,9 +135,7 @@ export const megaMaterial = new THREE.ShaderMaterial({
       float glow = vGlow;
       if (vGlyph > 0.5){
         col *= 0.45;                        // glyph panels are dark slate
-        vec2 uv = faceCoords(vLocal, vLN);
-        float fp = length(fwidth(uv));
-        glow = max(glow, glyphs(uv, fp) * 0.9);
+        glow = max(glow, glyphs(fuv, ffp) * 0.9);
       }
       // a slow breathing pulse so the place feels powered
       float pulse = 0.85 + 0.15 * sin(uTime * 0.7 + vLocal.y * 0.01);

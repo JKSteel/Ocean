@@ -5,7 +5,7 @@
 // and hands them to piece(), which builds the core box, greebles its faces
 // for the detailed LOD, and records a waterline footprint for collision.
 import * as THREE from 'three';
-import { MegaBuilder, mulberry32, greeble, boxFaces, FACE } from './builder.js';
+import { MegaBuilder, mulberry32, greeble, boxFaces, FACE, WATERLINE_PROUD } from './builder.js';
 
 const GREEBLE = { minLeaf: 7, glyphP: 0.045, glowP: 0.02, ribP: 0.12, stackP: 0.3, level: 0, waterY: -4 };
 const BASE = -30;                     // foundations go this far under the water
@@ -48,11 +48,13 @@ class Ctx {
       });
     }
 
-    // footprint where it meets the sea
+    // footprint where it meets the sea — grown by how far the greeble
+    // panels can stand proud of the core, so the hull stops at the panels
     if (!this.float && cy - sy / 2 < 0 && cy + sy / 2 > 0) {
       const c = new THREE.Vector3(cx, 0, cz).applyMatrix4(this.frame);
       const yaw = Math.atan2(this.frame.elements[8], this.frame.elements[0]);
-      this.colliders.push({ x: c.x, z: c.z, hx: sx / 2, hz: sz / 2, yaw });
+      const proud = opt.greeble === false || glow ? 0 : WATERLINE_PROUD;
+      this.colliders.push({ x: c.x, z: c.z, hx: sx / 2 + proud, hz: sz / 2 + proud, yaw, top: cy + sy / 2 });
     }
   }
 

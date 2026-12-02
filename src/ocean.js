@@ -63,9 +63,13 @@ export const oceanUniforms = Object.assign({
   uShoreTex:   { value: null },
   uShoreCenter:{ value: new THREE.Vector2() },
   uShoreSize:  { value: 8000 },
+  uShoreTexN:   { value: null },   // high-res near-field copy
+  uShoreCenterN:{ value: new THREE.Vector2() },
+  uShoreSizeN:  { value: 1000 },
   uShelf:      { value: new THREE.Color(PAL.shelf) },
   uSand:       { value: new THREE.Color(PAL.sand) },
   uNC3:        { value: new THREE.Vector2() },
+  uDebug:      { value: 0 },      // 1: show shore (R), near (G), foam (B)
 }, skyUniforms);
 
 // Noise scales and drifts — the CPU needs them to compute the centres.
@@ -146,10 +150,11 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform sampler2D uWakeTex;
     uniform vec2  uWakeCenter;
     uniform float uWakeSize;
-    uniform sampler2D uShoreTex;
-    uniform vec2  uShoreCenter, uNC3;
-    uniform float uShoreSize;
+    uniform sampler2D uShoreTex, uShoreTexN;
+    uniform vec2  uShoreCenter, uShoreCenterN, uNC3;
+    uniform float uShoreSize, uShoreSizeN;
     uniform vec3  uShelf, uSand;
+    uniform float uDebug;
 
     varying vec3  vWorld;
     varying vec2  vRest;
@@ -213,6 +218,12 @@ const oceanMat = new THREE.ShaderMaterial({
       if (all(greaterThan(suv, vec2(0.0))) && all(lessThan(suv, vec2(1.0)))){
         vec2 se = min(suv, 1.0 - suv);
         vec2 sh = texture2D(uShoreTex, suv).rg * smoothstep(0.0, 0.05, min(se.x, se.y));
+        // near the boat, the 1 m/texel map takes over
+        vec2 nuv = (vWorld.xz - uShoreCenterN) / uShoreSizeN + 0.5;
+        if (all(greaterThan(nuv, vec2(0.0))) && all(lessThan(nuv, vec2(1.0)))){
+          vec2 ne = min(nuv, 1.0 - nuv);
+          sh = mix(sh, texture2D(uShoreTexN, nuv).rg, smoothstep(0.0, 0.1, min(ne.x, ne.y)));
+        }
         shore = sh.r; near = sh.g;
       }
       // ragged, not ruled: the shelf edge wanders
@@ -235,7 +246,7 @@ const oceanMat = new THREE.ShaderMaterial({
       water = mix(water, uScatter * 0.6, clamp(trail, 0.0, 1.0) * 0.28);
 
       // Over the shelf: bright turquoise, then sand showing through
-      vec3 shelf = mix(uShelf, uSand * 0.9, smoothstep(0.7, 1.0, shore) * 0.6);
+      vec3 shelf = mix(uShelf, uSand * 0.75, smoothstep(0.85, 1.0, shore) * 0.4);
       water = mix(water, shelf, smoothstep(0.0, 0.7, shore) * 0.95);
 
       // Sun bleeding through the back of a wave.
@@ -263,10 +274,11 @@ const oceanMat = new THREE.ShaderMaterial({
         foam = max(foam, max(tf, af * 0.8));
       }
       // Foam lapping at the walls: bands that roll in toward the shore
-      if (near > 0.85){
-        float lap = sin(near * 160.0 - uTime * 1.3 + sn * 9.0) * 0.5 + 0.5;
-        float edge = smoothstep(0.9, 0.975, near) * smoothstep(0.55, 0.95, lap) * smoothstep(0.3, 0.6, sn);
-        float contact = smoothstep(0.975, 0.995, near + (sn - 0.5) * 0.02);
+      // near: 1 at the footprint, 0 at 40 m out
+      if (near > 0.4){
+        float lap = sin(near * 22.0 - uTime * 1.3 + sn * 9.0) * 0.5 + 0.5;
+        float edge = smoothstep(0.45, 0.85, near) * smoothstep(0.6, 0.95, lap) * smoothstep(0.3, 0.6, sn);
+        float contact = smoothstep(0.955, 0.995, near + (sn - 0.5) * 0.03);
         foam = max(foam, max(edge * 0.7, contact * 0.9));
       }
       col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.85);
@@ -274,6 +286,7 @@ const oceanMat = new THREE.ShaderMaterial({
       // Aerial perspective, shared with the landmarks so they sit in the
       // same air. By the mesh edge (30 km) it has fully become the sky.
       col = atmosphere(col, vWorld, uEye, 0.0);
+      if (uDebug > 0.5) col = vec3(shore, near, clamp(foam, 0.0, 1.0));
 
       gl_FragColor = vec4(col, 1.0);
       ${LOGDEPTH_FRAG}

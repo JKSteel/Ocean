@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { renderer, camera } from './core.js';
 import { oceanHeightAt } from './waves.js';
 import { B } from './boat/physics.js';
+import { pointBlocked } from './collision.js';
 
 export const cam = {
   yaw: 0,            // offset from dead astern
@@ -13,6 +14,7 @@ export const cam = {
   targetDist: 13.5,
   pos: new THREE.Vector3(0, 5, -14),
   look: new THREE.Vector3(),
+  shake: 0,          // set by impacts, decays
 };
 
 let dragging = false, lastX = 0, lastY = 0;
@@ -53,8 +55,32 @@ export function updateCamera(dt, t) {
   const wl = oceanHeightAt(_camTarget.x, _camTarget.z, t).y;
   _camTarget.y = Math.max(_camTarget.y, wl + 1.1);
 
+  // ...or into a wall: walk out from the boat and stop short of the first one
+  {
+    const bx = B.x, by = B.y + 2, bz = B.z;
+    const N = 12;
+    for (let i = 1; i <= N; i++) {
+      const k = i / N;
+      const px = bx + (_camTarget.x - bx) * k, py = by + (_camTarget.y - by) * k, pz = bz + (_camTarget.z - bz) * k;
+      if (pointBlocked(px, py, pz, 2.0)) {
+        // keep some distance from the boat; rise instead of collapsing onto it
+        const kk = Math.max((i - 1) / N, 0.35);
+        _camTarget.set(bx + (_camTarget.x - bx) * kk, by + (_camTarget.y - by) * kk + 4 * (1 - kk), bz + (_camTarget.z - bz) * kk);
+        cam.pos.lerp(_camTarget, 0.5);     // don't drift through it while catching up
+        break;
+      }
+    }
+  }
+
   cam.pos.lerp(_camTarget, Math.min(1, dt * 2.6));
   camera.position.copy(cam.pos);
+  if (cam.shake > 0.001) {
+    const s = cam.shake * 0.35;
+    camera.position.x += (Math.random() - 0.5) * s;
+    camera.position.y += (Math.random() - 0.5) * s;
+    camera.position.z += (Math.random() - 0.5) * s;
+    cam.shake *= Math.exp(-dt * 5);
+  }
 
   _lookTarget.set(
     B.x + Math.sin(B.heading) * (2.0 + spd * 5.0),

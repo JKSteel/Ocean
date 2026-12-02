@@ -135,7 +135,7 @@ function rebuildColliders() {
       colliders.push({
         x: m.position.x + k.x * c + k.z * sn,
         z: m.position.z - k.x * sn + k.z * c,
-        hx: k.hx, hz: k.hz, yaw: m.rotation.y + k.yaw,
+        hx: k.hx, hz: k.hz, yaw: m.rotation.y + k.yaw, round: 0, top: k.top,
       });
     }
   }

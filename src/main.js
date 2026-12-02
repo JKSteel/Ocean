@@ -11,6 +11,9 @@ import { wind, updateWind } from './wind.js';
 import { rig, rudder, pennant, updateSail, updatePennant, updateSheet } from './boat/model.js';
 import { B, stepBoat, seatBoat } from './boat/physics.js';
 import { updateWake } from './wake.js';
+import { collideBoat } from './collision.js';
+import { emitSpray } from './particles.js';
+import { oceanHeightAt } from './waves.js';
 import { updateShore } from './shore.js';
 import { updateParticles, onParticlesResize } from './particles.js';
 import { refreshIslands, updateProps } from './props/placement.js';
@@ -38,6 +41,19 @@ function animate() {
 
   updateWind(t, dt);
   const info = stepBoat(dt, t, readControls());
+  const hit = collideBoat();
+  if (hit.strength > 0.5) {
+    // spray thrown up the wall, and a jolt
+    const y = oceanHeightAt(hit.x, hit.z, t).y;
+    const n = Math.min(24, Math.floor(hit.strength * 6));
+    for (let i = 0; i < n; i++) {
+      emitSpray(hit.x, y + 0.2, hit.z,
+        hit.nx * (1 + Math.random() * 2) + (Math.random() - 0.5) * 2.5,
+        2 + Math.random() * 2.5 * hit.strength,
+        hit.nz * (1 + Math.random() * 2) + (Math.random() - 0.5) * 2.5);
+    }
+    cam.shake = Math.min(1, cam.shake + hit.strength * 0.3);
+  }
   const seat = seatBoat(t, dt);
   updateCamera(dt, t);
   // debug: __ocean.photo = { pos: [x,y,z], look: [x,y,z] } pins the camera
@@ -107,4 +123,4 @@ refreshSites(0, 0);
 animate();
 
 // Handle for debugging and automated checks from the console.
-window.__ocean = { B, wind, camera, cam, siteStats, S, applySettings, get t() { return t; } };
+window.__ocean = { B, wind, camera, cam, siteStats, S, applySettings, oceanUniforms, get t() { return t; } };

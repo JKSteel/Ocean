@@ -148,6 +148,8 @@ function panel(B, F, u0, v0, w, h, e, o) {
   return F.O.clone().addScaledVector(U, u0).addScaledVector(V, v0).addScaledVector(N, e);
 }
 
+export const WATERLINE_PROUD = 2.5;
+
 // Recursively split a face rect and decorate the leaves.
 // p: { minLeaf, depthScale, glyphP, glowP, ribP, stackP, waterY, level }
 export function greeble(B, rng, F, u0, v0, w, h, p, depth = 0) {
@@ -180,6 +182,10 @@ export function greeble(B, rng, F, u0, v0, w, h, p, depth = 0) {
   const tint = (rng() - 0.5) * 2;
   const r = rng();
   const s = Math.min(iw, ih);
+  // Panels at the waterline stay shallow, so the hull's collision envelope
+  // (core + WATERLINE_PROUD) really is where the wall is.
+  const atWater = F.vIsUp && F.baseY + v0 < 8;
+  const maxE = atWater ? WATERLINE_PROUD - 0.5 : 9;
 
   if (r < p.glowP) {
     // a lit strip across the panel
@@ -194,7 +200,7 @@ export function greeble(B, rng, F, u0, v0, w, h, p, depth = 0) {
     const vertical = (F.vIsUp && rng() < 0.75);
     const span = vertical ? iw : ih;
     const fin = span / n * (0.35 + rng() * 0.3);
-    const e = Math.min(s * (0.06 + rng() * 0.1), 4.5);
+    const e = Math.min(s * (0.06 + rng() * 0.1), 4.5, maxE - 0.2);
     panel(B, F, iu, iv, iw, ih, 0.2, { tint, aoOut: 0.75 });
     for (let k = 0; k < n; k++) {
       const off = (k + 0.5) * span / n - fin / 2;
@@ -203,16 +209,16 @@ export function greeble(B, rng, F, u0, v0, w, h, p, depth = 0) {
     }
   } else if (r < 0.9) {
     // raised slab, sometimes with a smaller block stacked on it
-    const e = Math.min(s * (0.03 + rng() * rng() * 0.22), 9);
+    const e = Math.min(s * (0.03 + rng() * rng() * 0.22), maxE);
     const top = panel(B, F, iu, iv, iw, ih, e, { tint });
-    if (rng() < p.stackP && s > 6) {
+    if (rng() < p.stackP && s > 6 && !atWater) {
       const sw = iw * (0.3 + rng() * 0.5), sh = ih * (0.3 + rng() * 0.5);
       const su = (iw - sw) * rng(), sv = (ih - sh) * rng();
       panel(B, F, iu + su, iv + sv, sw, sh, Math.min(s * 0.08, 4) + 0.3,
         { tint: tint * 0.5, aoIn: 0.6 });
     }
     // big slabs get their own, finer greeble pass
-    if (p.level < 1 && iw > p.minLeaf * 3 && ih > p.minLeaf * 3 && rng() < 0.55) {
+    if (p.level < 1 && !atWater && iw > p.minLeaf * 3 && ih > p.minLeaf * 3 && rng() < 0.55) {
       const F2 = Object.assign({}, F, { O: F.O.clone().addScaledVector(axisVec(F.N), e), baseY: F.baseY });
       greeble(B, rng, F2, iu, iv, iw, ih, Object.assign({}, p, { level: p.level + 1, minLeaf: p.minLeaf * 0.6 }), 1);
     }

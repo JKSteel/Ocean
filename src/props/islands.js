@@ -103,18 +103,28 @@ function obelisk() {
   return b.build();
 }
 
-// weight: how often this shows up relative to the others
+// Waterline footprints in prop units (scaled with the prop): rounded boxes
+// { x, z, hx, hz, round }. Only what actually crosses y = 0 — so arches and
+// gates can be sailed through.
+const ROCK = [{ x: 0, z: 0, hx: 0.72, hz: 0.72, round: 0.72 }];
+const MONO_X = [-0.55, 0.48, 0.05, 0.88, -0.92], MONO_Z = [0.35, -0.52, 0.62, 0.26, -0.30];
+
+// weight: how often this shows up relative to the others; top: height for the camera
 export const PROPS = [
-  { geo: rock(new THREE.ConeGeometry(1, 2.2, 7, 3), 0.30, 1.0, 0.35), min: 10, max: 42, w: 5 },
-  { geo: rock(new THREE.ConeGeometry(1, 4.4, 6, 4), 0.22, 2.0, 0.90), min: 10, max: 34, w: 4 },
-  { geo: rock(new THREE.DodecahedronGeometry(1, 0), 0.34, 3.0, 0.15), min: 9, max: 38, w: 5 },
-  { geo: rock(new THREE.IcosahedronGeometry(1, 1), 0.26, 4.0, 0.10), min: 9, max: 36, w: 5 },
-  { geo: seaArch(), min: 14, max: 44, w: 3 },
-  { geo: rock(new THREE.CylinderGeometry(0.5, 1.1, 3.2, 7, 2), 0.28, 5.0, 0.55), min: 10, max: 34, w: 4 },
-  { geo: ringGate(), min: 45, max: 95, w: 2, uniform: true },
-  { geo: monoliths(), min: 20, max: 48, w: 2, uniform: true },
+  { geo: rock(new THREE.ConeGeometry(1, 2.2, 7, 3), 0.30, 1.0, 0.35), min: 10, max: 42, w: 5, col: ROCK, top: 1.5 },
+  { geo: rock(new THREE.ConeGeometry(1, 4.4, 6, 4), 0.22, 2.0, 0.90), min: 10, max: 34, w: 4, col: ROCK, top: 3.1 },
+  { geo: rock(new THREE.DodecahedronGeometry(1, 0), 0.34, 3.0, 0.15), min: 9, max: 38, w: 5, col: ROCK, top: 1.1 },
+  { geo: rock(new THREE.IcosahedronGeometry(1, 1), 0.26, 4.0, 0.10), min: 9, max: 36, w: 5, col: ROCK, top: 1.1 },
+  { geo: seaArch(), min: 14, max: 44, w: 3, top: 1.4,
+    col: [{ x: -1, z: 0, hx: 0.3, hz: 0.18, round: 0.15 }, { x: 1, z: 0, hx: 0.3, hz: 0.18, round: 0.15 }] },
+  { geo: rock(new THREE.CylinderGeometry(0.5, 1.1, 3.2, 7, 2), 0.28, 5.0, 0.55), min: 10, max: 34, w: 4, top: 2.1,
+    col: [{ x: 0, z: 0, hx: 0.85, hz: 0.85, round: 0.85 }] },
+  { geo: ringGate(), min: 45, max: 95, w: 2, uniform: true, top: 2.1,
+    col: [{ x: -0.88, z: 0, hx: 0.24, hz: 0.24, round: 0.05 }, { x: 0.88, z: 0, hx: 0.24, hz: 0.24, round: 0.05 }] },
+  { geo: monoliths(), min: 20, max: 48, w: 2, uniform: true, top: 3,
+    col: MONO_X.map((x, i) => ({ x, z: MONO_Z[i], hx: 0.14, hz: 0.14, round: 0.1 })) },
   { geo: floatingShard(), min: 16, max: 40, w: 2, uniform: true, float: true },
-  { geo: ziggurat(), min: 26, max: 62, w: 2, uniform: true },
-  { geo: colonnade(), min: 16, max: 38, w: 2, uniform: true },
-  { geo: obelisk(), min: 22, max: 52, w: 2, uniform: true },
+  { geo: ziggurat(), min: 26, max: 62, w: 2, uniform: true, top: 2, col: [{ x: 0, z: 0, hx: 1.15, hz: 1.06, round: 0.02 }] },
+  { geo: colonnade(), min: 16, max: 38, w: 2, uniform: true, top: 1.8, col: [{ x: 0, z: 0, hx: 1.3, hz: 0.58, round: 0.02 }] },
+  { geo: obelisk(), min: 22, max: 52, w: 2, uniform: true, top: 3.5, col: [{ x: 0, z: 0, hx: 0.39, hz: 0.39, round: 0.02 }] },
 ];

@@ -23,7 +23,7 @@ export const PAL = {
   stone:      0x3b6863,
   moss:       0x617d3c,
   algae:      0x1e3a2c,
-  shelf:      0x27d3c4,
+  shelf:      0x1cb4aa,
   sand:       0xd9cf9f,
 };
 

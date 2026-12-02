@@ -30,8 +30,12 @@ const ISLAND_CFG = {
   salt: 1, props: PROPS, pick: pickTable(PROPS),
   pool: makePool(24, propMaterial, PROPS[0].geo),
   shapes: [],
+  sig: '',
 };
 addShoreSource(() => ISLAND_CFG.shapes);
+
+// world-space footprints of the near props, for collision and the shore map
+export const islandColliders = ISLAND_CFG.shapes;
 
 function placeProps(cfg, px, pz) {
   const cx = Math.round(px / cfg.cell), cz = Math.round(pz / cfg.cell);
@@ -48,6 +52,10 @@ function placeProps(cfg, px, pz) {
     }
   }
   found.sort((a, b) => a.d - b.d);
+  // nothing changed since last time: skip the rebuild and the shore re-render
+  const sig = found.slice(0, cfg.pool.length).map((f) => f.gx + ',' + f.gz).join(';');
+  if (sig === cfg.sig) return;
+  cfg.sig = sig;
   cfg.shapes.length = 0;
   for (let k = 0; k < cfg.pool.length; k++) {
     const m = cfg.pool[k];
@@ -66,10 +74,18 @@ function placeProps(cfg, px, pz) {
     else m.scale.set(s * (0.7 + hash2i(f.gx, f.gz, cfg.salt + 7) * 0.7), s,
                      s * (0.7 + hash2i(f.gx, f.gz, cfg.salt + 8) * 0.7));
     m.visible = true;
-    if (!p.float) {
-      const r = s * 0.85;
-      cfg.shapes.push({ x: f.x, z: f.z, hx: r * m.scale.x / s, hz: r * m.scale.z / s,
-        yaw: m.rotation.y, round: r, margin: r * 2.2 + 10 });
+    if (p.col) {
+      const c = Math.cos(m.rotation.y), sn = Math.sin(m.rotation.y);
+      const kx = m.scale.x, kz = m.scale.z;
+      for (const k of p.col) {
+        const lx = k.x * kx, lz = k.z * kz;
+        cfg.shapes.push({
+          x: f.x + lx * c + lz * sn, z: f.z - lx * sn + lz * c,
+          hx: k.hx * kx, hz: k.hz * kz, yaw: m.rotation.y,
+          round: k.round * Math.min(kx, kz), top: (p.top || 2) * m.scale.y,
+          margin: s * 1.6 + 8,
+        });
+      }
     }
   }
   markShoreDirty();
