@@ -1,7 +1,7 @@
 @echo off
 rem Double-click to run Ocean: installs dependencies the first time,
 rem then starts the dev server and opens the game in your browser.
-rem Close this window to stop the server.
+rem Closing the game tab stops the server and closes this window.
 title Ocean
 cd /d "%~dp0"
 

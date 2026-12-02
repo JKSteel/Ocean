@@ -123,4 +123,8 @@ refreshSites(0, 0);
 animate();
 
 // Handle for debugging and automated checks from the console.
+// Launched via Run Ocean.bat: keep a line open to the server so it can
+// shut down (and close its window) when this tab goes away. See vite.config.js.
+if (import.meta.env.MODE === 'play') new EventSource('/__lifeline');
+
 window.__ocean = { B, wind, camera, cam, siteStats, S, applySettings, oceanUniforms, get t() { return t; } };
