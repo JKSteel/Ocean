@@ -6,6 +6,7 @@ import { renderer, camera } from './core.js';
 import { sun, updateSunDir, placeLights, skyMat, skyDome } from './sky.js';
 import { ocean, oceanUniforms, NOISE_FIELDS } from './ocean.js';
 import { noiseCentre } from './noise.js';
+import { updateWavePhases } from './waves.js';
 import { wind, updateWind } from './wind.js';
 import { rig, rudder, pennant, updateSail, updatePennant, updateSheet } from './boat/model.js';
 import { B, stepBoat, seatBoat } from './boat/physics.js';
@@ -40,6 +41,7 @@ function animate() {
   // ── shader uniforms ────────────────────────────────────────────
   oceanUniforms.uTime.value = t;
   oceanUniforms.uEye.value.copy(camera.position);
+  updateWavePhases(camera.position.x, camera.position.z, t);
   for (const f of NOISE_FIELDS) {
     noiseCentre(oceanUniforms[f.uniform].value, camera.position.x, camera.position.z, f.scale, f.vx, f.vz, t);
   }

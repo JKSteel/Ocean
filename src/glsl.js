@@ -40,6 +40,37 @@ export const NOISE_GLSL = /* glsl */`
     }
     return v;
   }
+
+  // Value noise and fbm with analytic derivatives: returns (value, d/dx, d/dy).
+  // One evaluation instead of three finite-difference taps, and exact, so the
+  // ripple normals don't alias. fp is the pixel footprint in noise units:
+  // octaves finer than a pixel are faded out rather than left to sparkle.
+  vec3 vnoised(vec2 p, float per){
+    vec2 i = floor(p), f = fract(p);
+    vec2 u  = f * f * (3.0 - 2.0 * f);
+    vec2 du = 6.0 * f * (1.0 - f);
+    vec2 i0 = mod(i, per), i1 = mod(i + 1.0, per);
+    float a = hash21(i0);
+    float b = hash21(vec2(i1.x, i0.y));
+    float c = hash21(vec2(i0.x, i1.y));
+    float d = hash21(i1);
+    float k = a - b - c + d;
+    return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y,
+                du * vec2(b - a + k * u.y, c - a + k * u.x));
+  }
+  vec3 fbmd(vec2 p, float fp){
+    vec3 v = vec3(0.0);
+    float a = 0.5, per = ${NOISE_PERIOD.toFixed(1)}, freq = 1.0;
+    for (int i = 0; i < 5; i++){
+      float w = 1.0 - smoothstep(0.3, 0.7, fp * freq);
+      vec3 n = vnoised(p, per);
+      v += a * w * vec3(n.x, n.yz * freq);
+      p = p * 2.0 + vec2(17.0, 31.0);
+      per *= 2.0; freq *= 2.0;
+      a *= 0.5;
+    }
+    return v;
+  }
 `;
 
 // ── sky gradient ──────────────────────────────────────────────────

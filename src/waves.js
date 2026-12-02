@@ -35,6 +35,20 @@ export function updateWaveUniforms() {
 }
 updateWaveUniforms();
 
+// The GPU evaluates phase = k·d·(p − eye) + wavePhase[i]. The eye-dependent
+// part and the time term are folded together here in float64 and wrapped to
+// one cycle, so the shader never multiplies big world coordinates or a
+// session-long clock in float32.
+export const wavePhase = new Float32Array(NW);
+export function updateWavePhases(ex, ez, t) {
+  for (let i = 0; i < NW; i++) {
+    const w = waveUniform[i];
+    const k = 6.283185307179586 / w.w;
+    const ph = k * (w.x * ex + w.y * ez) - Math.sqrt(G * k) * t;
+    wavePhase[i] = ph - Math.floor(ph / 6.283185307179586) * 6.283185307179586;
+  }
+}
+
 // CPU evaluation — mirrors the vertex shader with distance fade omitted
 // (the boat is always at the camera's focus, where fade == 1).
 const _surf = { y: 0, nx: 0, ny: 1, nz: 0 };

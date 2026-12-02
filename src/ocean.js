@@ -3,7 +3,7 @@ import { PAL } from './config.js';
 import { scene } from './core.js';
 import { NOISE_GLSL, SKY_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 import { skyUniforms } from './sky.js';
-import { NW, STEEPNESS, waveUniform, sea } from './waves.js';
+import { NW, STEEPNESS, waveUniform, wavePhase, sea } from './waves.js';
 
 // Radial grid with exponential ring spacing: dense underfoot, vast at
 // the horizon, constant screen-space triangle size in between.
@@ -43,6 +43,7 @@ function makeOceanGeometry(rings, sectors, rInner, rOuter) {
 export const oceanUniforms = Object.assign({
   uTime:      { value: 0 },
   uWaveA:     { value: waveUniform },
+  uPhase:     { value: wavePhase },
   uSteep:     { value: STEEPNESS },
   uAmpScale:  { value: sea.ampScale },
   uEye:       { value: new THREE.Vector3() },
@@ -75,35 +76,38 @@ const oceanMat = new THREE.ShaderMaterial({
   vertexShader: LOGDEPTH_VERT_PARS + /* glsl */`
     uniform float uTime, uSteep, uAmpScale;
     uniform vec4  uWaveA[NW];
+    uniform float uPhase[NW];
     uniform vec3  uEye;
 
     varying vec3  vWorld;
-    varying vec3  vNrm;
+    varying vec2  vRest;      // undisplaced position, relative to the eye
     varying float vHeight;
     varying float vDist;
     varying float vCrest;
 
     void main(){
       vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
-      vec2 p  = wp.xz;
-      float dist = length(p - uEye.xz);
+      vec2 rel = wp.xz - uEye.xz;
+      float dist = length(rel);
+      // The grid's spacing grows with distance from ITS centre, not the eye.
+      // Rings sit ~3% of their radius apart, so a wave of length L keeps
+      // enough vertices per cycle out to ~5L. Past that, displacing by it only
+      // aliases — and the aliasing crawls as the grid follows the boat. Its
+      // shape is carried on by the per-pixel normals instead.
+      float gdist = length(position.xz);
 
       vec3 disp = vec3(0.0);
-      vec3 n = vec3(0.0, 1.0, 0.0);
       float crest = 0.0;
       float bigAmp = 0.0;
 
       for (int i = 0; i < NW; i++){
         vec2  d = uWaveA[i].xy;
-        float A = uWaveA[i].z * uAmpScale;
         float L = uWaveA[i].w;
-
-        // Retire short waves with distance — they only alias out there.
-        float fade = 1.0 - smoothstep(L * 45.0, L * 45.0 + L * 150.0, dist);
-        A *= fade;
+        float fade = 1.0 - smoothstep(L * 3.5, L * 5.5, gdist);
+        float A = uWaveA[i].z * uAmpScale * fade;
 
         float k = 6.28318530718 / L;
-        float phase = k * dot(d, p) - sqrt(9.81 * k) * uTime;
+        float phase = k * dot(d, rel) + uPhase[i];
         float S = sin(phase), C = cos(phase);
         float QA = (uSteep / (k * float(NW))) * fade;
 
@@ -111,16 +115,12 @@ const oceanMat = new THREE.ShaderMaterial({
         disp.z += QA * d.y * C;
         disp.y += A * S;
 
-        n.x -= d.x * k * A * C;
-        n.z -= d.y * k * A * C;
-        n.y -= QA * k * S;
-
-        if (i < 3){ crest += A * S; bigAmp += A; }
+        if (i < 3){ crest += A * S; bigAmp += uWaveA[i].z * uAmpScale; }
       }
 
       vec3 worldPos = wp + disp;
       vWorld  = worldPos;
-      vNrm    = normalize(n);
+      vRest   = rel;
       vHeight = disp.y;
       vDist   = dist;
       vCrest  = crest / max(bigAmp, 0.0001);
@@ -130,7 +130,9 @@ const oceanMat = new THREE.ShaderMaterial({
     }
   `,
   fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + /* glsl */`
-    uniform float uTime, uAmpScale;
+    uniform float uTime, uAmpScale, uSteep;
+    uniform vec4  uWaveA[NW];
+    uniform float uPhase[NW];
     uniform vec3  uEye, uDeep, uShallow, uScatter, uFoam;
     uniform vec2  uNC0, uNC1, uNC2;
     uniform sampler2D uWakeTex;
@@ -138,15 +140,37 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform float uWakeSize;
 
     varying vec3  vWorld;
-    varying vec3  vNrm;
+    varying vec2  vRest;
     varying float vHeight;
     varying float vDist;
     varying float vCrest;
 
+    // Gerstner normal, per pixel. Each wave fades by how many pixels its
+    // cycle spans on screen, so lighting keeps every wave right out to the
+    // horizon without sparkling, whatever the mesh density.
+    vec3 waveNormal(vec2 p, float fp){
+      vec3 n = vec3(0.0, 1.0, 0.0);
+      for (int i = 0; i < NW; i++){
+        vec2  d = uWaveA[i].xy;
+        float L = uWaveA[i].w;
+        float w = 1.0 - smoothstep(0.18, 0.45, fp / L);
+        float k = 6.28318530718 / L;
+        float A = uWaveA[i].z * uAmpScale * w;
+        float QA = (uSteep / (k * float(NW))) * w;
+        float phase = k * dot(d, p) + uPhase[i];
+        float S = sin(phase), C = cos(phase);
+        n.x -= d.x * k * A * C;
+        n.z -= d.y * k * A * C;
+        n.y -= QA * k * S;
+      }
+      return normalize(n);
+    }
+
     void main(){
       vec3 V = normalize(uEye - vWorld);
-      vec3 N = normalize(vNrm);
       vec2 rel = vWorld.xz - uEye.xz;       // small numbers for the noise
+      float fp = length(fwidth(vRest));     // metres per pixel, here
+      vec3 N = waveNormal(vRest, fp);
 
       // ── wake foam map ──
       float trail = 0.0, arm = 0.0;
@@ -167,12 +191,8 @@ const oceanMat = new THREE.ShaderMaterial({
       // Fine ripple detail, faded out with distance to stop it fizzing.
       float dfade = 1.0 - smoothstep(24.0, 190.0, vDist);
       if (dfade > 0.001){
-        vec2 q = rel * 0.85 + uNC0;
-        float e = 0.35;
-        float n0 = fbm(q);
-        float nx = fbm(q + vec2(e, 0.0));
-        float nz = fbm(q + vec2(0.0, e));
-        N = normalize(N + vec3(-(nx - n0), 0.0, -(nz - n0)) * 1.9 * dfade);
+        vec3 r = fbmd(rel * 0.85 + uNC0, fp * 0.85);
+        N = normalize(N - vec3(r.y, 0.0, r.z) * 0.42 * dfade);
       }
 
       float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0);
@@ -225,6 +245,6 @@ const oceanMat = new THREE.ShaderMaterial({
   `,
 });
 
-export const ocean = new THREE.Mesh(makeOceanGeometry(190, 240, 0.7, 4200), oceanMat);
+export const ocean = new THREE.Mesh(makeOceanGeometry(300, 400, 0.7, 4200), oceanMat);
 ocean.frustumCulled = false;
 scene.add(ocean);
