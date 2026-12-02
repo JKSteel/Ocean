@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { S, DEFAULTS } from './config.js';
 import { renderer, camera } from './core.js';
-import { updateSunDir, placeLights, sunLight, hemi } from './sky.js';
+import { updateSunDir, placeLights } from './sky.js';
+import { applyPalette, veilColour } from './palette.js';
 import { bloom } from './post.js';
 import { wind } from './wind.js';
 import { B, NO_GO } from './boat/physics.js';
@@ -53,7 +54,7 @@ export function readControls() {
 const SETTINGS = [
   { key: 'wind',     label: 'Wind',        min: 1,    max: 17,  step: 0.5,  fmt: v => (v * 1.94384).toFixed(0) + ' kn' },
   { key: 'waves',    label: 'Wave height', min: 0,    max: 2,   step: 0.05, fmt: v => v.toFixed(2) + '×' },
-  { key: 'sunElev',  label: 'Sun height',  min: 1.5,  max: 45,  step: 0.5,  fmt: v => v.toFixed(1) + '°' },
+  { key: 'sunElev',  label: 'Sun height',  min: 1.5,  max: 70,  step: 0.5,  fmt: v => v.toFixed(1) + '°' },
   { key: 'exposure', label: 'Brightness',  min: 0.45, max: 1.8, step: 0.01, fmt: v => v.toFixed(2) },
   { key: 'bloom',    label: 'Glow',        min: 0,    max: 1.4, step: 0.02, fmt: v => v.toFixed(2) },
   { key: 'fov',      label: 'View',        min: 38,   max: 82,  step: 1,    fmt: v => v.toFixed(0) + '°' },
@@ -65,10 +66,7 @@ export function applySettings() {
   if (camera.fov !== S.fov) { camera.fov = S.fov; camera.updateProjectionMatrix(); }
   updateSunDir();
   placeLights();
-  // the sun reddens and dims as it drops toward the horizon
-  const lift = THREE.MathUtils.clamp((S.sunElev - 2) / 30, 0, 1);
-  sunLight.intensity = 1.5 + lift * 1.6;
-  hemi.intensity = 0.9 + lift * 0.7;
+  applyPalette(S.sunElev);
 }
 
 const rowsEl = document.getElementById('rows');
@@ -104,6 +102,8 @@ document.getElementById('reset').addEventListener('click', () => {
   applySettings();
   flashNote('defaults restored');
 });
+
+document.getElementById('veil').style.background = veilColour(S.sunElev);
 
 function togglePanel() {
   panel.classList.toggle('open');

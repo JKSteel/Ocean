@@ -21,18 +21,19 @@ const GradePass = {
     tDiffuse: { value: null },
     uTime:    { value: 0 },
     uVig:     { value: 1.0 },
+    uWarm:    { value: 1.0 },     // golden-hour shadow lift, faded out by day
   },
   vertexShader: `
     varying vec2 vUv;
     void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
     uniform sampler2D tDiffuse;
-    uniform float uTime, uVig;
+    uniform float uTime, uVig, uWarm;
     varying vec2 vUv;
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       // gentle warm lift in the shadows
-      c = mix(c, c * vec3(1.04, 1.0, 0.95) + vec3(0.012, 0.006, 0.0), 0.6);
+      c = mix(c, c * vec3(1.04, 1.0, 0.95) + vec3(0.012, 0.006, 0.0), 0.6 * uWarm);
       // vignette
       vec2 d = vUv - 0.5;
       float v = 1.0 - dot(d, d) * 0.95 * uVig;

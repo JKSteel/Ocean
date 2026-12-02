@@ -23,6 +23,8 @@ export const PAL = {
   stone:      0x3b6863,
   moss:       0x617d3c,
   algae:      0x1e3a2c,
+  shelf:      0x27d3c4,
+  sand:       0xd9cf9f,
 };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -34,7 +36,7 @@ export const PAL = {
 export const DEFAULTS = {
   wind:     7.2,    // m/s, the mean the gusts wander around
   waves:    1.0,    // multiplier on wave height
-  sunElev:  7.5,    // degrees above the horizon
+  sunElev:  40,     // degrees above the horizon — also the time of day (palette.js)
   exposure: 1.05,
   bloom:    0.52,
   fov:      54,

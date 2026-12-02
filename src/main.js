@@ -11,13 +11,15 @@ import { wind, updateWind } from './wind.js';
 import { rig, rudder, pennant, updateSail, updatePennant, updateSheet } from './boat/model.js';
 import { B, stepBoat, seatBoat } from './boat/physics.js';
 import { updateWake } from './wake.js';
+import { updateShore } from './shore.js';
 import { updateParticles, onParticlesResize } from './particles.js';
 import { refreshIslands, updateProps } from './props/placement.js';
 import { refreshSites, updateSites, addFixedSite, siteStats } from './props/mega/sites.js';
 import { updateBirds } from './birds.js';
 import { composer, gradePass, resizePost } from './post.js';
 import { updateCamera, cam } from './camera-rig.js';
-import { readControls, updateUI } from './ui.js';
+import { readControls, updateUI, applySettings } from './ui.js';
+import { S } from './config.js';
 
 const clock = new THREE.Clock();
 let t = 0;
@@ -66,6 +68,7 @@ function animate() {
   updateSheet(B.sailAngle);
 
   updateWake(dt);
+  updateShore(B.x, B.z);
   updateParticles(dt, t, seat);
   updateBirds(t, dt, B.x, B.z);
 
@@ -104,4 +107,4 @@ refreshSites(0, 0);
 animate();
 
 // Handle for debugging and automated checks from the console.
-window.__ocean = { B, wind, camera, cam, siteStats, get t() { return t; } };
+window.__ocean = { B, wind, camera, cam, siteStats, S, applySettings, get t() { return t; } };

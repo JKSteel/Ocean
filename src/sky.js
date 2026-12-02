@@ -3,7 +3,7 @@ import { PAL, S } from './config.js';
 import { scene } from './core.js';
 import { NOISE_GLSL, SKY_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 
-// Sun sits low for a permanent golden hour, drifting imperceptibly.
+// The sun's height comes from the settings; its bearing drifts imperceptibly.
 export const sun = { azim: THREE.MathUtils.degToRad(24) };
 export const sunDir = new THREE.Vector3();
 export function updateSunDir() {
@@ -16,7 +16,7 @@ export function updateSunDir() {
 }
 updateSunDir();
 
-// Shared by every shader that calls skyColor().
+// Shared by every shader that calls skyColor(). Colours are set by palette.js.
 export const skyUniforms = {
   uZenith:     { value: new THREE.Color(PAL.zenith) },
   uHorizon:    { value: new THREE.Color(PAL.horizon) },
@@ -28,15 +28,26 @@ export const skyUniforms = {
   uFogHeight:  { value: 400 },
 };
 
+// A companion planet, fixed in the sky. Placed so it hangs over the first
+// view; its phase follows the sun.
+const PLANET_AZ = THREE.MathUtils.degToRad(100), PLANET_EL = THREE.MathUtils.degToRad(17);
+const planetDir = new THREE.Vector3(
+  Math.cos(PLANET_EL) * Math.sin(PLANET_AZ), Math.sin(PLANET_EL), Math.cos(PLANET_EL) * Math.cos(PLANET_AZ));
+
 // ── sky dome ──────────────────────────────────────────────────────
 export const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
   uniforms: Object.assign({
-    uTime:      { value: 0 },
-    uWind:      { value: new THREE.Vector2(1, 0) },
-    uCloudLit:  { value: new THREE.Color(PAL.cloudLit) },
-    uCloudDark: { value: new THREE.Color(PAL.cloudDark) },
+    uTime:       { value: 0 },
+    uWind:       { value: new THREE.Vector2(1, 0) },
+    uCloudLit:   { value: new THREE.Color(PAL.cloudLit) },
+    uCloudDark:  { value: new THREE.Color(PAL.cloudDark) },
+    uCloudCover: { value: 0.41 },
+    uPlanetDir:  { value: planetDir },
+    uPlanetR:    { value: THREE.MathUtils.degToRad(13) },
+    uPlanetA:    { value: new THREE.Color(0xc9d6e6) },
+    uPlanetB:    { value: new THREE.Color(0x8f9fc4) },
   }, skyUniforms),
   vertexShader: LOGDEPTH_VERT_PARS + /* glsl */`
     varying vec3 vDir;
@@ -47,27 +58,75 @@ export const skyMat = new THREE.ShaderMaterial({
     }
   `,
   fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + /* glsl */`
-    uniform float uTime;
-    uniform vec2 uWind;
-    uniform vec3 uCloudLit, uCloudDark;
-    varying vec3 vDir;
+    uniform float uTime, uCloudCover, uPlanetR;
+    uniform vec2  uWind;
+    uniform vec3  uCloudLit, uCloudDark, uPlanetDir, uPlanetA, uPlanetB;
+    varying vec3  vDir;
+
+    // ── planet: a lit sphere seen through our own air ──
+    vec3 planet(vec3 dir, vec3 col){
+      float sr = sin(uPlanetR);
+      vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), uPlanetDir));
+      vec3 Bt = cross(uPlanetDir, T);
+      if (dot(dir, uPlanetDir) < cos(uPlanetR * 1.2)) return col;
+      vec2 o = vec2(dot(dir, T), dot(dir, Bt)) / sr;
+      float r = length(o);
+      float air = smoothstep(-0.02, 0.3, dir.y);         // thick air near the horizon hides it
+      if (r < 1.0){
+        float w = sqrt(1.0 - r * r);
+        vec3 n = normalize(T * o.x + Bt * o.y - uPlanetDir * w);
+        float lit = dot(n, uSunDir);
+        // cloud bands around a tilted axis, warped so they swirl
+        vec3 ax = normalize(vec3(0.3, 1.0, 0.2));
+        float lat = dot(n, ax);
+        float lon = atan(dot(n, cross(ax, T)), dot(n, T));
+        float band = fbm(vec2(lat * 7.0 + fbm(vec2(lon * 1.5, lat * 4.0)) * 0.6, lat * 2.0 + 11.0));
+        vec3 alb = mix(uPlanetB, uPlanetA, smoothstep(0.3, 0.7, band));
+        float day = smoothstep(-0.12, 0.3, lit);
+        vec3 pc = alb * (0.06 + 1.15 * max(lit, 0.0));
+        // the night side lets the sky through, the day side mostly covers it
+        float a = mix(0.12, 0.8, day) * air * smoothstep(1.0, 0.985, r);
+        col = mix(col, col * 0.55 + pc, a);
+        // lit limb of its atmosphere
+        col += uPlanetA * pow(1.0 - w, 4.0) * day * 0.6 * air;
+      } else {
+        // thin halo just past the limb on the lit side
+        vec3 n = normalize(T * o.x + Bt * o.y);
+        float lit = max(dot(n, uSunDir), 0.0);
+        col += uPlanetA * smoothstep(1.12, 1.0, r) * lit * 0.25 * air;
+      }
+      return col;
+    }
+
+    // ── clouds: a domain-warped field on a flat ceiling ──
+    float cloudField(vec2 p){
+      vec2 q = p + vec2(fbm(p * 0.55), fbm(p * 0.55 + 5.2)) * 1.4;
+      return fbm(q);
+    }
 
     void main(){
       vec3 dir = normalize(vDir);
       vec3 col = skyColor(dir);
+      col = planet(dir, col);
 
-      // High, slow cloud sheet — projected onto a flat ceiling.
-      if (dir.y > 0.008){
-        vec2 cp = dir.xz / (dir.y + 0.10) * 0.055 - uWind * uTime * 0.0016;
-        float f  = fbm(cp);
-        float f2 = fbm(cp * 2.7 + 5.0);
-        float mask = smoothstep(0.47, 0.86, f * 0.75 + f2 * 0.25);
-        mask *= smoothstep(0.008, 0.20, dir.y) * smoothstep(1.0, 0.45, dir.y);
-
-        float lit = pow(max(dot(dir, uSunDir), 0.0), 2.2);
-        vec3 cc = mix(uCloudDark, uCloudLit, 0.35 + 0.65 * lit);
-        // wispy edges rather than hard blobs
-        col = mix(col, cc, mask * 0.72);
+      if (dir.y > 0.005){
+        vec2 cp = dir.xz / (dir.y + 0.06) * 0.42 - uWind * uTime * 0.004;
+        float f = cloudField(cp);
+        float dens = smoothstep(uCloudCover, uCloudCover + 0.14, f);
+        if (dens > 0.001){
+          // Self-shadowing: step toward the sun across the cloud ceiling.
+          // Thicker cloud that way means this point is in its own shade.
+          vec2 toSun = normalize(uSunDir.xz + 1e-4) * 0.09;
+          float f2 = cloudField(cp + toSun);
+          float shade = clamp(1.0 - (f2 - f) * 7.0, 0.0, 1.0);
+          shade = mix(shade, 1.0, (1.0 - dens) * 0.6);      // thin edges are lit through
+          float sd = max(dot(dir, uSunDir), 0.0);
+          vec3 cc = mix(uCloudDark, uCloudLit, shade * 0.85 + 0.15);
+          cc += uSunColor * pow(sd, 10.0) * (1.0 - dens) * 0.9;   // silver lining
+          // fade into the haze at the horizon
+          float a = dens * smoothstep(0.005, 0.12, dir.y) * 0.95;
+          col = mix(col, cc, a);
+        }
       }
 
       gl_FragColor = vec4(col, 1.0);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { scene } from '../core.js';
 import { hash2i, propMaterial, propUniforms } from './builder.js';
 import { PROPS } from './islands.js';
+import { addShoreSource, markShoreDirty } from '../shore.js';
 
 function pickTable(props) {
   const t = [];
@@ -28,7 +29,9 @@ const ISLAND_CFG = {
   cell: 900, range: 5, chance: 0.15, vis: 4200,
   salt: 1, props: PROPS, pick: pickTable(PROPS),
   pool: makePool(24, propMaterial, PROPS[0].geo),
+  shapes: [],
 };
+addShoreSource(() => ISLAND_CFG.shapes);
 
 function placeProps(cfg, px, pz) {
   const cx = Math.round(px / cfg.cell), cz = Math.round(pz / cfg.cell);
@@ -45,6 +48,7 @@ function placeProps(cfg, px, pz) {
     }
   }
   found.sort((a, b) => a.d - b.d);
+  cfg.shapes.length = 0;
   for (let k = 0; k < cfg.pool.length; k++) {
     const m = cfg.pool[k];
     if (k >= found.length) { m.visible = false; continue; }
@@ -62,7 +66,13 @@ function placeProps(cfg, px, pz) {
     else m.scale.set(s * (0.7 + hash2i(f.gx, f.gz, cfg.salt + 7) * 0.7), s,
                      s * (0.7 + hash2i(f.gx, f.gz, cfg.salt + 8) * 0.7));
     m.visible = true;
+    if (!p.float) {
+      const r = s * 0.85;
+      cfg.shapes.push({ x: f.x, z: f.z, hx: r * m.scale.x / s, hz: r * m.scale.z / s,
+        yaw: m.rotation.y, round: r, margin: r * 2.2 + 10 });
+    }
   }
+  markShoreDirty();
 }
 
 export function refreshIslands(px, pz) { placeProps(ISLAND_CFG, px, pz); }

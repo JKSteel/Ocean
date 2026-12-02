@@ -10,6 +10,7 @@ import { scene } from '../../core.js';
 import { hash2i } from '../builder.js';
 import { ARCHETYPES } from './archetypes.js';
 import { megaMaterial, megaUniforms } from './material.js';
+import { addShoreSource, markShoreDirty } from '../../shore.js';
 
 const CELL = 7000;
 const RANGE = 3;
@@ -121,6 +122,10 @@ function spawn(id, s, p) {
   live.set(id, { mesh, g, p });
 }
 
+// structures stand on wide shallow shelves
+const shoreShapes = [];
+addShoreSource(() => shoreShapes);
+
 function rebuildColliders() {
   colliders.length = 0;
   for (const L of live.values()) {
@@ -134,6 +139,12 @@ function rebuildColliders() {
       });
     }
   }
+  shoreShapes.length = 0;
+  for (const c of colliders) {
+    shoreShapes.push({ x: c.x, z: c.z, hx: c.hx, hz: c.hz, yaw: c.yaw, round: 6,
+      margin: 140 + Math.min(c.hx, c.hz) * 0.8 });
+  }
+  markShoreDirty();
 }
 
 // Called every frame: at most one structure is generated per frame so a

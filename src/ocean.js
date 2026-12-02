@@ -59,6 +59,13 @@ export const oceanUniforms = Object.assign({
   uWakeTex:   { value: null },
   uWakeCenter:{ value: new THREE.Vector2() },
   uWakeSize:  { value: 200 },
+  // shore map written by shore.js
+  uShoreTex:   { value: null },
+  uShoreCenter:{ value: new THREE.Vector2() },
+  uShoreSize:  { value: 8000 },
+  uShelf:      { value: new THREE.Color(PAL.shelf) },
+  uSand:       { value: new THREE.Color(PAL.sand) },
+  uNC3:        { value: new THREE.Vector2() },
 }, skyUniforms);
 
 // Noise scales and drifts — the CPU needs them to compute the centres.
@@ -66,6 +73,7 @@ export const NOISE_FIELDS = [
   { uniform: 'uNC0', scale: 0.85, vx: 0.35, vz: -0.22 },   // ripples
   { uniform: 'uNC1', scale: 0.55, vx: 0.05, vz: 0.05 },    // crest foam
   { uniform: 'uNC2', scale: 1.9,  vx: 0.0,  vz: 0.0 },     // wake foam
+  { uniform: 'uNC3', scale: 0.07, vx: 0.0,  vz: 0.0 },     // shoreline
 ];
 
 const oceanMat = new THREE.ShaderMaterial({
@@ -138,6 +146,10 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform sampler2D uWakeTex;
     uniform vec2  uWakeCenter;
     uniform float uWakeSize;
+    uniform sampler2D uShoreTex;
+    uniform vec2  uShoreCenter, uNC3;
+    uniform float uShoreSize;
+    uniform vec3  uShelf, uSand;
 
     varying vec3  vWorld;
     varying vec2  vRest;
@@ -195,8 +207,22 @@ const oceanMat = new THREE.ShaderMaterial({
         N = normalize(N - vec3(r.y, 0.0, r.z) * 0.42 * dfade);
       }
 
+      // ── shallows ──
+      float shore = 0.0, near = 0.0;
+      vec2 suv = (vWorld.xz - uShoreCenter) / uShoreSize + 0.5;
+      if (all(greaterThan(suv, vec2(0.0))) && all(lessThan(suv, vec2(1.0)))){
+        vec2 se = min(suv, 1.0 - suv);
+        vec2 sh = texture2D(uShoreTex, suv).rg * smoothstep(0.0, 0.05, min(se.x, se.y));
+        shore = sh.r; near = sh.g;
+      }
+      // ragged, not ruled: the shelf edge wanders
+      float sn = shore > 0.001 ? fbm(rel * 0.07 + uNC3) : 0.5;
+      shore = clamp(shore + (sn - 0.5) * 0.35 * shore * (1.0 - shore) * 4.0, 0.0, 1.0);
+      // calmer, glassier water over the shelf
+      N = normalize(mix(N, vec3(0.0, 1.0, 0.0), shore * 0.35));
+
       float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0);
-      fres = mix(0.022, 1.0, fres);
+      fres = mix(0.022, 1.0, fres) * (1.0 - shore * 0.6);
 
       vec3 R = reflect(-V, N);
       R.y = abs(R.y) * 0.92 + 0.015;
@@ -207,6 +233,10 @@ const oceanMat = new THREE.ShaderMaterial({
       vec3 water = mix(uDeep, uShallow, pow(lift, 1.7));
       // churned water behind the stern is full of bubbles: paler, greener
       water = mix(water, uScatter * 0.6, clamp(trail, 0.0, 1.0) * 0.28);
+
+      // Over the shelf: bright turquoise, then sand showing through
+      vec3 shelf = mix(uShelf, uSand * 0.9, smoothstep(0.7, 1.0, shore) * 0.6);
+      water = mix(water, shelf, smoothstep(0.0, 0.7, shore) * 0.95);
 
       // Sun bleeding through the back of a wave.
       float through = pow(max(dot(V, -uSunDir), 0.0), 3.0);
@@ -231,6 +261,13 @@ const oceanMat = new THREE.ShaderMaterial({
         float tf = smoothstep(1.1 - trail * 0.8, 1.35 - trail * 0.8, wn + 0.1) * min(trail * 1.4, 1.0);
         float af = smoothstep(1.0 - arm, 1.2 - arm, wn) * min(arm * 1.4, 1.0);
         foam = max(foam, max(tf, af * 0.8));
+      }
+      // Foam lapping at the walls: bands that roll in toward the shore
+      if (near > 0.85){
+        float lap = sin(near * 160.0 - uTime * 1.3 + sn * 9.0) * 0.5 + 0.5;
+        float edge = smoothstep(0.9, 0.975, near) * smoothstep(0.55, 0.95, lap) * smoothstep(0.3, 0.6, sn);
+        float contact = smoothstep(0.975, 0.995, near + (sn - 0.5) * 0.02);
+        foam = max(foam, max(edge * 0.7, contact * 0.9));
       }
       col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.85);
 
