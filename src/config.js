@@ -1,0 +1,39 @@
+// ═══════════════════════════════════════════════════════════════════
+//  PALETTE
+// ═══════════════════════════════════════════════════════════════════
+export const PAL = {
+  zenith:     0x2a5c86,
+  horizon:    0xf2c188,
+  horizonLow: 0xc98a5f,
+  sun:        0xffe0ab,
+  deep:       0x082b3d,
+  shallow:    0x1b7f88,
+  scatter:    0x7fd6b8,
+  foam:       0xfdf6e6,
+  cloudLit:   0xffe9c9,
+  cloudDark:  0xa9819a,
+  hull:       0x3d2820,
+  hullTrim:   0x9a6a41,
+  deckWood:   0x7c5335,
+  sail:       0xd35a3c,
+  sailBand:   0xf0dcb6,
+  rock:       0x2c2a3a,
+  spar:       0x5d4230,
+  glow:       0x74e4ff,
+};
+
+// ═══════════════════════════════════════════════════════════════════
+//  ADJUSTABLE SETTINGS  (H opens the panel)
+// ═══════════════════════════════════════════════════════════════════
+// Wave *speed* is not in here on purpose: it falls out of the deep-water
+// dispersion relation c = sqrt(g/k), so it depends only on wavelength.
+// Wind sets how big the waves get, never how fast they travel.
+export const DEFAULTS = {
+  wind:     7.2,    // m/s, the mean the gusts wander around
+  waves:    1.0,    // multiplier on wave height
+  sunElev:  7.5,    // degrees above the horizon
+  exposure: 1.05,
+  bloom:    0.52,
+  fov:      54,
+};
+export const S = Object.assign({}, DEFAULTS);

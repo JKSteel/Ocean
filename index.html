@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Ocean</title>
+<link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+
+<div id="ui">
+  <div id="veil"></div>
+  <div id="title">Ocean</div>
+  <div id="hints">steer &nbsp;&larr;&rarr;&nbsp; &nbsp;·&nbsp; trim sail &nbsp;&uarr;&darr;&nbsp; &nbsp;·&nbsp; drag to look &nbsp;·&nbsp; H for settings</div>
+  <div id="note"></div>
+
+  <div id="panel">
+    <h2>Settings</h2>
+    <div id="rows"></div>
+    <div class="foot">
+      H close &nbsp;·&nbsp; T auto&#8209;trim &nbsp;·&nbsp; scroll to zoom<br>
+      <span class="reset" id="reset">restore defaults</span>
+    </div>
+  </div>
+  <svg id="rose" width="112" height="134" viewBox="-56 -56 112 134" fill="none">
+    <!-- outer ring -->
+    <circle r="38" stroke="var(--ink)" stroke-width="0.7" opacity="0.55"/>
+    <!-- cardinal ticks (boat frame: up = bow) -->
+    <g stroke="var(--ink)" stroke-width="0.7" opacity="0.4">
+      <line x1="0" y1="-38" x2="0" y2="-44"/>
+      <line x1="38" y1="0" x2="43" y2="0"/>
+      <line x1="-38" y1="0" x2="-43" y2="0"/>
+      <line x1="0" y1="38" x2="0" y2="43"/>
+    </g>
+    <!-- no-go zone wedge -->
+    <path id="nogo" d="" fill="var(--ink)" opacity="0.07"/>
+    <!-- boat silhouette (fixed, bow up) -->
+    <path d="M0,-13 C3.4,-5 4.2,3 0,12 C-4.2,3 -3.4,-5 0,-13 Z"
+          fill="var(--ink)" opacity="0.5"/>
+    <!-- sail tick -->
+    <line id="sailtick" x1="0" y1="2" x2="0" y2="-12"
+          stroke="var(--ink)" stroke-width="1.6" opacity="0.85" stroke-linecap="round"/>
+    <!-- wind arrow: sits where the wind comes from, points at the boat -->
+    <g id="windarrow" opacity="0.9">
+      <path d="M0,-33 L4.6,-43.5 L0,-40.6 L-4.6,-43.5 Z" fill="var(--ink)"/>
+    </g>
+    <!-- speed arc -->
+    <path id="speedarc" d="" stroke="var(--ink)" stroke-width="2.2"
+          stroke-linecap="round" opacity="0.75" fill="none"/>
+    <!-- speed through the water, in knots -->
+    <text id="knots" x="0" y="64" text-anchor="middle" fill="var(--ink)"
+          font-size="13" opacity="0.85" letter-spacing="1.5">0.0</text>
+    <text x="0" y="74" text-anchor="middle" fill="var(--ink)"
+          font-size="6.5" opacity="0.45" letter-spacing="2.2">KNOTS</text>
+  </svg>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

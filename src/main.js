@@ -1,0 +1,91 @@
+// ═══════════════════════════════════════════════════════════════════
+//  MAIN LOOP
+// ═══════════════════════════════════════════════════════════════════
+import * as THREE from 'three';
+import { renderer, camera } from './core.js';
+import { sun, updateSunDir, placeLights, skyMat, skyDome } from './sky.js';
+import { ocean, oceanUniforms } from './ocean.js';
+import { wind, updateWind } from './wind.js';
+import { rig, rudder, pennant, updateSail, updatePennant, updateSheet } from './boat/model.js';
+import { B, stepBoat, seatBoat } from './boat/physics.js';
+import { updateWake } from './wake.js';
+import { updateParticles, onParticlesResize } from './particles.js';
+import { refreshIslands, refreshGiants, updateProps } from './props/placement.js';
+import { updateBirds } from './birds.js';
+import { composer, gradePass, resizePost } from './post.js';
+import { updateCamera } from './camera-rig.js';
+import { readControls, updateUI } from './ui.js';
+
+const clock = new THREE.Clock();
+let t = 0;
+let islandAcc = 99;
+let giantAcc = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 1 / 20);
+  t += dt;
+
+  // sun creeps around over many minutes
+  sun.azim += dt * 0.0016;
+  updateSunDir();
+  placeLights();
+
+  updateWind(t, dt);
+  const info = stepBoat(dt, t, readControls());
+  const seat = seatBoat(t, dt);
+  updateCamera(dt, t);
+
+  // ── shader uniforms ────────────────────────────────────────────
+  oceanUniforms.uTime.value = t;
+  oceanUniforms.uEye.value.copy(camera.position);
+  skyMat.uniforms.uTime.value = t;
+  gradePass.uniforms.uTime.value = t;
+
+  ocean.position.set(B.x, 0, B.z);
+  skyDome.position.copy(camera.position);
+
+  // ── rig ────────────────────────────────────────────────────────
+  rig.rotation.y = B.sailAngle;
+  const camberSign = B.sailAngle < 0 ? 1 : -1;
+  const camber = THREE.MathUtils.clamp(0.55 + info.appSpeed * 0.035, 0.4, 1.15) * (1 - B.luff * 0.75);
+  updateSail(camberSign, camber, B.luff, t);
+  updatePennant(t);
+  pennant.rotation.y = info.beta;          // pennant points downwind, in the boat's frame
+  rudder.rotation.y = -B.rudder * 0.42;
+  updateSheet(B.sailAngle);
+
+  updateWake(dt, t);
+  updateParticles(dt, t, seat);
+  updateBirds(t, dt, B.x, B.z);
+
+  islandAcc += dt;
+  if (islandAcc > 0.6) {
+    islandAcc = 0;
+    refreshIslands(B.x, B.z);
+    giantAcc++;
+    if (giantAcc > 4) { giantAcc = 0; refreshGiants(B.x, B.z); }   // they move slowly in view
+  }
+  updateProps(t, dt);
+
+  updateUI(dt, info);
+  composer.render();
+}
+
+addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  resizePost(window.innerWidth, window.innerHeight);
+  onParticlesResize();
+});
+
+// start with a little way on, on a reach
+B.heading = wind.angle + Math.PI * 0.55;
+B.speed = 3.0;
+refreshIslands(0, 0);
+refreshGiants(0, 0);
+animate();
+
+// Handle for debugging and automated checks from the console.
+window.__ocean = { B, wind, get t() { return t; } };

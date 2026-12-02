@@ -1,0 +1,168 @@
+// ═══════════════════════════════════════════════════════════════════
+//  UI  —  keyboard, settings panel, wind rose, transient notes
+// ═══════════════════════════════════════════════════════════════════
+import * as THREE from 'three';
+import { S, DEFAULTS } from './config.js';
+import { renderer, camera } from './core.js';
+import { updateSunDir, placeLights, sunLight, hemi } from './sky.js';
+import { bloom } from './post.js';
+import { wind } from './wind.js';
+import { B, NO_GO } from './boat/physics.js';
+
+// ── notes ─────────────────────────────────────────────────────────
+const noteEl = document.getElementById('note');
+let noteTimer = 0;
+export function flashNote(txt) {
+  noteEl.textContent = txt;
+  noteEl.style.opacity = '0.55';
+  noteTimer = 1.8;
+}
+
+// ── keyboard ──────────────────────────────────────────────────────
+const keys = Object.create(null);
+const panel = document.getElementById('panel');
+
+addEventListener('keydown', (e) => {
+  // While a slider has focus, let the arrows drive the slider, not the boat.
+  if (e.target && e.target.tagName === 'INPUT') {
+    if (e.code === 'KeyH' || e.code === 'Escape') { e.target.blur(); togglePanel(); }
+    return;
+  }
+  if (e.code === 'KeyH' || (e.code === 'Escape' && panel.classList.contains('open'))) {
+    togglePanel();
+    return;
+  }
+  keys[e.code] = true;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'KeyW' || e.code === 'KeyS') {
+    if (B.autoTrim) { B.autoTrim = false; flashNote('manual trim'); }
+  }
+  if (e.code === 'KeyT') { B.autoTrim = !B.autoTrim; flashNote(B.autoTrim ? 'auto trim' : 'manual trim'); }
+});
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+const controls = { steer: 0, trim: 0 };
+export function readControls() {
+  controls.steer = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+  controls.trim = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+  return controls;
+}
+
+// ── settings panel ────────────────────────────────────────────────
+const SETTINGS = [
+  { key: 'wind',     label: 'Wind',        min: 1,    max: 17,  step: 0.5,  fmt: v => (v * 1.94384).toFixed(0) + ' kn' },
+  { key: 'waves',    label: 'Wave height', min: 0,    max: 2,   step: 0.05, fmt: v => v.toFixed(2) + '×' },
+  { key: 'sunElev',  label: 'Sun height',  min: 1.5,  max: 45,  step: 0.5,  fmt: v => v.toFixed(1) + '°' },
+  { key: 'exposure', label: 'Brightness',  min: 0.45, max: 1.8, step: 0.01, fmt: v => v.toFixed(2) },
+  { key: 'bloom',    label: 'Glow',        min: 0,    max: 1.4, step: 0.02, fmt: v => v.toFixed(2) },
+  { key: 'fov',      label: 'View',        min: 38,   max: 82,  step: 1,    fmt: v => v.toFixed(0) + '°' },
+];
+
+export function applySettings() {
+  renderer.toneMappingExposure = S.exposure;
+  bloom.strength = S.bloom;
+  if (camera.fov !== S.fov) { camera.fov = S.fov; camera.updateProjectionMatrix(); }
+  updateSunDir();
+  placeLights();
+  // the sun reddens and dims as it drops toward the horizon
+  const lift = THREE.MathUtils.clamp((S.sunElev - 2) / 30, 0, 1);
+  sunLight.intensity = 1.5 + lift * 1.6;
+  hemi.intensity = 0.9 + lift * 0.7;
+}
+
+const rowsEl = document.getElementById('rows');
+const uiRows = {};
+for (const spec of SETTINGS) {
+  const row = document.createElement('div'); row.className = 'row';
+  const lab = document.createElement('div'); lab.className = 'lab';
+  const nameEl = document.createElement('span'); nameEl.textContent = spec.label;
+  const valEl = document.createElement('span'); valEl.className = 'val';
+  lab.append(nameEl, valEl);
+
+  const inp = document.createElement('input');
+  inp.type = 'range';
+  inp.min = spec.min; inp.max = spec.max; inp.step = spec.step; inp.value = S[spec.key];
+  inp.addEventListener('input', () => {
+    S[spec.key] = parseFloat(inp.value);
+    valEl.textContent = spec.fmt(S[spec.key]);
+    applySettings();
+  });
+
+  row.append(lab, inp);
+  rowsEl.appendChild(row);
+  valEl.textContent = spec.fmt(S[spec.key]);
+  uiRows[spec.key] = { inp, valEl, spec };
+}
+
+document.getElementById('reset').addEventListener('click', () => {
+  Object.assign(S, DEFAULTS);
+  for (const k in uiRows) {
+    uiRows[k].inp.value = S[k];
+    uiRows[k].valEl.textContent = uiRows[k].spec.fmt(S[k]);
+  }
+  applySettings();
+  flashNote('defaults restored');
+});
+
+function togglePanel() {
+  panel.classList.toggle('open');
+  if (!panel.classList.contains('open') && document.activeElement) document.activeElement.blur();
+}
+applySettings();
+
+// ── wind rose ─────────────────────────────────────────────────────
+const elWindArrow = document.getElementById('windarrow');
+const elSailTick = document.getElementById('sailtick');
+const elSpeedArc = document.getElementById('speedarc');
+const elNoGo = document.getElementById('nogo');
+const elKnots = document.getElementById('knots');
+{
+  // static no-go wedge, ±NO_GO around the bow
+  const a0 = -NO_GO - Math.PI / 2, a1 = NO_GO - Math.PI / 2;
+  const R = 38;
+  const x0 = Math.cos(a0) * R, y0 = Math.sin(a0) * R;
+  const x1 = Math.cos(a1) * R, y1 = Math.sin(a1) * R;
+  elNoGo.setAttribute('d', `M0,0 L${x0.toFixed(2)},${y0.toFixed(2)} A${R},${R} 0 0 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z`);
+}
+
+let uiAcc = 0;
+export function updateUI(dt, info) {
+  if (noteTimer > 0) {
+    noteTimer -= dt;
+    if (noteTimer <= 0) noteEl.style.opacity = '0';
+  }
+
+  uiAcc += dt;
+  if (uiAcc < 1 / 30) return;
+  uiAcc = 0;
+
+  // wind arrow sits on the ring where the wind comes FROM, in boat frame.
+  // SVG rotates clockwise, which is toward starboard — the same sign as beta.
+  const deg = THREE.MathUtils.radToDeg(info.beta);
+  elWindArrow.setAttribute('transform', `rotate(${deg.toFixed(1)})`);
+  elWindArrow.setAttribute('opacity', (0.55 + THREE.MathUtils.clamp(wind.speed / 14, 0, 0.45)).toFixed(2));
+
+  // Sail tick shows the boom, swung to leeward. The boom tip sits at local
+  // (-L sin s, -L cos s); mapped to this rose (bow up, starboard right) that
+  // is (L sin s, L cos s), which is a rotation of 180 - s, not 180 + s.
+  const sdeg = THREE.MathUtils.radToDeg(B.sailAngle);
+  elSailTick.setAttribute('transform', `rotate(${(180 - sdeg).toFixed(1)})`);
+  elSailTick.setAttribute('opacity', (0.9 - B.luff * 0.55).toFixed(2));
+
+  elKnots.textContent = (Math.max(0, B.speed) * 1.94384).toFixed(1);
+
+  // speed arc sweeps clockwise from the bow
+  const frac = THREE.MathUtils.clamp(B.speed / 7, 0, 1);
+  const R = 46;
+  if (frac < 0.01) { elSpeedArc.setAttribute('d', ''); }
+  else {
+    const sweep = frac * Math.PI * 1.35;
+    const a0 = -Math.PI / 2;
+    const a1 = a0 + sweep;
+    const large = sweep > Math.PI ? 1 : 0;
+    elSpeedArc.setAttribute('d',
+      `M${(Math.cos(a0) * R).toFixed(2)},${(Math.sin(a0) * R).toFixed(2)} ` +
+      `A${R},${R} 0 ${large} 1 ${(Math.cos(a1) * R).toFixed(2)},${(Math.sin(a1) * R).toFixed(2)}`);
+  }
+}
