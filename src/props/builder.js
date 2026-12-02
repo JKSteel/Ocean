@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PAL } from '../config.js';
 import { sunDir } from '../sky.js';
+import { LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from '../glsl.js';
 
 // Use imul and unsigned shifts: a signed >> sign-extends, which makes bit 31
 // of the xor always cancel and caps the result at 0.5.
@@ -27,7 +28,7 @@ export function makePropMaterial(fogNear, fogFar, fogMax, rock) {
     uFogFar:  { value: fogFar },
     uFogMax:  { value: fogMax },
   },
-  vertexShader: /* glsl */`
+  vertexShader: LOGDEPTH_VERT_PARS + /* glsl */`
     attribute float aGlow;
     varying float vGlow;
     varying vec3  vN;
@@ -38,9 +39,10 @@ export function makePropMaterial(fogNear, fogFar, fogMax, rock) {
       vec4 mv = modelViewMatrix * vec4(position, 1.0);
       vView = mv.xyz;
       gl_Position = projectionMatrix * mv;
+      ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: /* glsl */`
+  fragmentShader: LOGDEPTH_FRAG_PARS + /* glsl */`
     uniform vec3  uSunDir, uSunCol, uRock, uGlowCol, uFogCol, uSkyCol;
     uniform float uFogNear, uFogFar, uFogMax;
     varying float vGlow;
@@ -74,6 +76,7 @@ export function makePropMaterial(fogNear, fogFar, fogMax, rock) {
       col = mix(col, uFogCol, f);
 
       gl_FragColor = vec4(col, 1.0);
+      ${LOGDEPTH_FRAG}
     }
   `,
   });

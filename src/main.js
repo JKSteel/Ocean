@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { renderer, camera } from './core.js';
 import { sun, updateSunDir, placeLights, skyMat, skyDome } from './sky.js';
-import { ocean, oceanUniforms } from './ocean.js';
+import { ocean, oceanUniforms, NOISE_FIELDS } from './ocean.js';
+import { noiseCentre } from './noise.js';
 import { wind, updateWind } from './wind.js';
 import { rig, rudder, pennant, updateSail, updatePennant, updateSheet } from './boat/model.js';
 import { B, stepBoat, seatBoat } from './boat/physics.js';
@@ -39,6 +40,9 @@ function animate() {
   // ── shader uniforms ────────────────────────────────────────────
   oceanUniforms.uTime.value = t;
   oceanUniforms.uEye.value.copy(camera.position);
+  for (const f of NOISE_FIELDS) {
+    noiseCentre(oceanUniforms[f.uniform].value, camera.position.x, camera.position.z, f.scale, f.vx, f.vz, t);
+  }
   skyMat.uniforms.uTime.value = t;
   gradePass.uniforms.uTime.value = t;
 
@@ -55,7 +59,7 @@ function animate() {
   rudder.rotation.y = -B.rudder * 0.42;
   updateSheet(B.sailAngle);
 
-  updateWake(dt, t);
+  updateWake(dt);
   updateParticles(dt, t, seat);
   updateBirds(t, dt, B.x, B.z);
 

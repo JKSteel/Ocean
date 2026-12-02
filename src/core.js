@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { PAL, S } from './config.js';
 
-export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// Log depth: with a linear-ish depth buffer, 0.25 m near and 34 km far leaves
+// ~24 m of depth resolution at 10 km, and the megastructures' detail z-fights.
+export const renderer = new THREE.WebGLRenderer({
+  antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true,
+});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -14,7 +18,5 @@ export const scene = new THREE.Scene();
 // ShaderMaterials that blend to the horizon themselves.
 scene.fog = new THREE.Fog(new THREE.Color(PAL.horizon), 260, 2600);
 
-// Far plane reaches the background megastructures 20 km out. Near plane is
-// pulled back off 0.08 to keep depth precision comfortable across that range;
-// nothing ever renders closer than a couple of metres.
+// Far plane reaches the background megastructures 20 km out.
 export const camera = new THREE.PerspectiveCamera(S.fov, window.innerWidth / window.innerHeight, 0.25, 34000);

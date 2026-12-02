@@ -1,31 +1,48 @@
 // Shared GLSL chunks, prepended to the shaders that need them.
 
+// ── noise ─────────────────────────────────────────────────────────
+// Integer hash on wrapped cell indices. The old float hash multiplied world
+// coordinates by ~456, which in float32 quantises to garbage within a few
+// hundred metres of the origin (and much sooner under ANGLE/D3D, which
+// reassociates the maths and makes neighbouring cells disagree — the blocky
+// rectangles on the water).
+//
+// fbm() is exactly periodic with period NOISE_PERIOD in its input, so callers
+// can feed it small, camera-relative coordinates offset by a CPU-computed
+// centre (see noiseCentre() in noise.js) and get a seamless, precision-proof
+// field however far the boat sails.
+export const NOISE_PERIOD = 256;
+
 export const NOISE_GLSL = /* glsl */`
-  float hash21(vec2 p){
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+  float hash21(vec2 c){
+    uvec2 q = uvec2(ivec2(c)) * uvec2(1597334673u, 3812015801u);
+    uint n = (q.x ^ q.y) * 1597334673u;
+    return float(n) * 2.3283064365386963e-10;
   }
-  float vnoise(vec2 p){
+  float vnoise(vec2 p, float per){
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    float a = hash21(i);
-    float b = hash21(i + vec2(1.0, 0.0));
-    float c = hash21(i + vec2(0.0, 1.0));
-    float d = hash21(i + vec2(1.0, 1.0));
+    vec2 i0 = mod(i, per), i1 = mod(i + 1.0, per);
+    float a = hash21(i0);
+    float b = hash21(vec2(i1.x, i0.y));
+    float c = hash21(vec2(i0.x, i1.y));
+    float d = hash21(i1);
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }
   float fbm(vec2 p){
-    float v = 0.0, a = 0.5;
+    float v = 0.0, a = 0.5, per = ${NOISE_PERIOD.toFixed(1)};
     for (int i = 0; i < 5; i++){
-      v += a * vnoise(p);
-      p = p * 2.02 + 17.3;
+      v += a * vnoise(p, per);
+      // exact x2 keeps each octave periodic; the offset breaks lattice alignment
+      p = p * 2.0 + vec2(17.0, 31.0);
+      per *= 2.0;
       a *= 0.5;
     }
     return v;
   }
 `;
 
+// ── sky gradient ──────────────────────────────────────────────────
 export const SKY_GLSL = /* glsl */`
   uniform vec3 uZenith, uHorizon, uHorizonLow, uSunColor, uSunDir;
 
@@ -43,3 +60,11 @@ export const SKY_GLSL = /* glsl */`
     return col;
   }
 `;
+
+// ── logarithmic depth ─────────────────────────────────────────────
+// The renderer runs with a log depth buffer so 0.25 m and 30 km can share it.
+// Built-in materials handle that themselves; every ShaderMaterial needs these.
+export const LOGDEPTH_VERT_PARS = '#include <common>\n#include <logdepthbuf_pars_vertex>\n';
+export const LOGDEPTH_VERT = '#include <logdepthbuf_vertex>\n';
+export const LOGDEPTH_FRAG_PARS = '#include <logdepthbuf_pars_fragment>\n';
+export const LOGDEPTH_FRAG = '#include <logdepthbuf_fragment>\n';

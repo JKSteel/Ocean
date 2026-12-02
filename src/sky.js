@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PAL, S } from './config.js';
 import { scene } from './core.js';
-import { NOISE_GLSL, SKY_GLSL } from './glsl.js';
+import { NOISE_GLSL, SKY_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 
 // Sun sits low for a permanent golden hour, drifting imperceptibly.
 export const sun = { azim: THREE.MathUtils.degToRad(24) };
@@ -35,14 +35,15 @@ export const skyMat = new THREE.ShaderMaterial({
     uCloudLit:  { value: new THREE.Color(PAL.cloudLit) },
     uCloudDark: { value: new THREE.Color(PAL.cloudDark) },
   }, skyUniforms),
-  vertexShader: /* glsl */`
+  vertexShader: LOGDEPTH_VERT_PARS + /* glsl */`
     varying vec3 vDir;
     void main(){
       vDir = position;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: NOISE_GLSL + SKY_GLSL + /* glsl */`
+  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + /* glsl */`
     uniform float uTime;
     uniform vec2 uWind;
     uniform vec3 uCloudLit, uCloudDark;
@@ -67,6 +68,7 @@ export const skyMat = new THREE.ShaderMaterial({
       }
 
       gl_FragColor = vec4(col, 1.0);
+      ${LOGDEPTH_FRAG}
     }
   `,
 });

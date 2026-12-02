@@ -6,6 +6,7 @@ import { renderer, scene, camera } from './core.js';
 import { wind } from './wind.js';
 import { B } from './boat/physics.js';
 import { boat } from './boat/model.js';
+import { LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 
 function softSprite(inner, outer) {
   const c = document.createElement('canvas');
@@ -46,7 +47,7 @@ const moteMat = new THREE.ShaderMaterial({
     uEye:   { value: new THREE.Vector3() },
     uPR:    { value: renderer.getPixelRatio() },
   },
-  vertexShader: `
+  vertexShader: LOGDEPTH_VERT_PARS + `
     attribute float aSize;
     attribute float aSeed;
     uniform float uTime, uPR;
@@ -60,14 +61,16 @@ const moteMat = new THREE.ShaderMaterial({
       vFade *= 0.45 + 0.55 * sin(uTime * 1.7 + aSeed * 6.2);
       gl_Position = projectionMatrix * mv;
       gl_PointSize = aSize * 240.0 * uPR / max(-mv.z, 1.0);
+      ${LOGDEPTH_VERT}
     }`,
-  fragmentShader: `
+  fragmentShader: LOGDEPTH_FRAG_PARS + `
     uniform sampler2D uTex;
     varying float vFade;
     void main(){
       if (vFade <= 0.0) discard;
       vec4 t = texture2D(uTex, gl_PointCoord);
       gl_FragColor = vec4(t.rgb, t.a * vFade * 0.5);
+      ${LOGDEPTH_FRAG}
     }`,
 });
 const motes = new THREE.Points(moteGeo, moteMat);
@@ -108,7 +111,7 @@ const sprayMat = new THREE.ShaderMaterial({
     uTex: { value: softSprite('rgba(255,255,255,0.95)', 'rgba(226,244,255,0.45)') },
     uPR:  { value: renderer.getPixelRatio() },
   },
-  vertexShader: `
+  vertexShader: LOGDEPTH_VERT_PARS + `
     attribute float aLife;
     uniform float uPR;
     varying float vL;
@@ -117,14 +120,16 @@ const sprayMat = new THREE.ShaderMaterial({
       vec4 mv = modelViewMatrix * vec4(position, 1.0);
       gl_Position = projectionMatrix * mv;
       gl_PointSize = (0.16 + (1.0 - aLife) * 0.34) * 300.0 * uPR / max(-mv.z, 1.0);
+      ${LOGDEPTH_VERT}
     }`,
-  fragmentShader: `
+  fragmentShader: LOGDEPTH_FRAG_PARS + `
     uniform sampler2D uTex;
     varying float vL;
     void main(){
       if (vL <= 0.0) discard;
       vec4 t = texture2D(uTex, gl_PointCoord);
       gl_FragColor = vec4(t.rgb, t.a * vL * 0.75);
+      ${LOGDEPTH_FRAG}
     }`,
 });
 const spray = new THREE.Points(sprayGeo, sprayMat);
