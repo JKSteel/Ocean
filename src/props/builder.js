@@ -1,10 +1,10 @@
-// Shared tools for building landmark geometry: a merge-builder that bakes
-// flat normals + a per-vertex glow weight, the shared prop shader, and a
-// deterministic integer hash for placement.
+// Shared tools for the near landmarks: a merge-builder that bakes flat
+// normals + a per-vertex glow weight, their shader, and a deterministic
+// integer hash for placement.
 import * as THREE from 'three';
 import { PAL } from '../config.js';
-import { sunDir } from '../sky.js';
-import { LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from '../glsl.js';
+import { skyUniforms } from '../sky.js';
+import { SKY_GLSL, ATMOS_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from '../glsl.js';
 
 // Use imul and unsigned shifts: a signed >> sign-extends, which makes bit 31
 // of the xor always cancel and caps the result at 0.5.
@@ -15,72 +15,59 @@ export function hash2i(ix, iz, salt) {
 }
 
 // ── one shader for every landmark; the glow is baked per-vertex ──
-export function makePropMaterial(fogNear, fogFar, fogMax, rock) {
-  return new THREE.ShaderMaterial({
-  uniforms: {
-    uSunDir:  { value: sunDir },
-    uSunCol:  { value: new THREE.Color(PAL.sun) },
-    uRock:    { value: new THREE.Color(rock) },
-    uGlowCol: { value: new THREE.Color(PAL.glow) },
-    uFogCol:  { value: new THREE.Color(PAL.horizon) },
-    uSkyCol:  { value: new THREE.Color(PAL.zenith) },
-    uFogNear: { value: fogNear },
-    uFogFar:  { value: fogFar },
-    uFogMax:  { value: fogMax },
-  },
+export const propUniforms = Object.assign({
+  uRock:    { value: new THREE.Color(PAL.rock) },
+  uGlowCol: { value: new THREE.Color(PAL.glow) },
+  uEye:     { value: new THREE.Vector3() },
+}, skyUniforms);
+
+export const propMaterial = new THREE.ShaderMaterial({
+  uniforms: propUniforms,
   vertexShader: LOGDEPTH_VERT_PARS + /* glsl */`
     attribute float aGlow;
     varying float vGlow;
     varying vec3  vN;
-    varying vec3  vView;
+    varying vec3  vWorld;
     void main(){
       vGlow = aGlow;
-      vN = normalize(normalMatrix * normal);
-      vec4 mv = modelViewMatrix * vec4(position, 1.0);
-      vView = mv.xyz;
-      gl_Position = projectionMatrix * mv;
+      vN = normalize(mat3(modelMatrix) * normal);
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorld = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
       ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: LOGDEPTH_FRAG_PARS + /* glsl */`
-    uniform vec3  uSunDir, uSunCol, uRock, uGlowCol, uFogCol, uSkyCol;
-    uniform float uFogNear, uFogFar, uFogMax;
+  fragmentShader: LOGDEPTH_FRAG_PARS + SKY_GLSL + ATMOS_GLSL + /* glsl */`
+    uniform vec3 uRock, uGlowCol, uEye;
     varying float vGlow;
     varying vec3  vN;
-    varying vec3  vView;
+    varying vec3  vWorld;
 
     void main(){
       vec3 N = normalize(vN);
-      vec3 V = normalize(-vView);
+      vec3 V = normalize(uEye - vWorld);
       if (dot(N, V) < 0.0) N = -N;          // keep lighting sane on either face
 
-      vec3 sunV = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
-      vec3 upV  = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-
-      float diff = max(dot(N, sunV), 0.0);
-      float sky  = 0.5 + 0.5 * dot(N, upV);
+      float diff = max(dot(N, uSunDir), 0.0);
+      float sky  = 0.5 + 0.5 * N.y;
 
       vec3 col = uRock * (0.14 + 0.28 * sky);
-      col += uSkyCol * uRock * sky * 0.7;
-      col += uSunCol * uRock * diff * 1.7;
+      col += uZenith * uRock * sky * 0.7;
+      col += uSunColor * uRock * diff * 1.7;
 
       // rim light so silhouettes separate cleanly from the sky
       float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-      col += uSunCol * rim * 0.30;
+      col += uSunColor * rim * 0.30;
 
       float g = clamp(vGlow, 0.0, 1.0);
       col = mix(col, uGlowCol * 2.6, g);
 
-      float f = smoothstep(uFogNear, uFogFar, length(vView)) * uFogMax;
-      f *= 1.0 - g * 0.6;                   // lit seams punch through the haze
-      col = mix(col, uFogCol, f);
-
+      col = atmosphere(col, vWorld, uEye, g * 0.6);   // lit seams punch through the haze
       gl_FragColor = vec4(col, 1.0);
       ${LOGDEPTH_FRAG}
     }
   `,
-  });
-}
+});
 
 // ── merge primitives into one geometry, baking flat normals + glow ──
 export function pMat(px, py, pz, rx, ry, rz, sx, sy, sz) {

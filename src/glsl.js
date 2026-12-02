@@ -99,3 +99,28 @@ export const LOGDEPTH_VERT_PARS = '#include <common>\n#include <logdepthbuf_pars
 export const LOGDEPTH_VERT = '#include <logdepthbuf_vertex>\n';
 export const LOGDEPTH_FRAG_PARS = '#include <logdepthbuf_pars_fragment>\n';
 export const LOGDEPTH_FRAG = '#include <logdepthbuf_fragment>\n';
+
+// ── aerial perspective ────────────────────────────────────────────
+// Exponential haze whose density falls off with height, integrated
+// analytically along the view ray, tinted by the sky in that direction.
+// Shared by the ocean and every landmark so they all recede together.
+// Needs SKY_GLSL included first.
+export const ATMOS_GLSL = /* glsl */`
+  uniform float uFogDensity, uFogHeight;
+  float hazeAmount(vec3 wp, vec3 eye){
+    float dist = length(wp - eye);
+    float y0 = max(eye.y, 0.0), y1 = max(wp.y, 0.0);
+    float e0 = exp(-y0 / uFogHeight), e1 = exp(-y1 / uFogHeight);
+    float dy = y1 - y0;
+    float avg = abs(dy) > 0.5 ? uFogHeight * (e0 - e1) / dy : e0;
+    return 1.0 - exp(-dist * uFogDensity * avg);
+  }
+  vec3 hazeColor(vec3 wp, vec3 eye){
+    vec3 dir = normalize(wp - eye);
+    return skyColor(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.5 + 0.015, dir.z)));
+  }
+  vec3 atmosphere(vec3 col, vec3 wp, vec3 eye, float punch){
+    float f = hazeAmount(wp, eye) * (1.0 - punch);
+    return mix(col, hazeColor(wp, eye), f);
+  }
+`;

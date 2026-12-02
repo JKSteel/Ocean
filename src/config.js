@@ -20,6 +20,9 @@ export const PAL = {
   rock:       0x2c2a3a,
   spar:       0x5d4230,
   glow:       0x74e4ff,
+  stone:      0x3b6863,
+  moss:       0x617d3c,
+  algae:      0x1e3a2c,
 };
 
 // ═══════════════════════════════════════════════════════════════════

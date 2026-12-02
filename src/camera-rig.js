@@ -6,7 +6,7 @@ import { renderer, camera } from './core.js';
 import { oceanHeightAt } from './waves.js';
 import { B } from './boat/physics.js';
 
-const cam = {
+export const cam = {
   yaw: 0,            // offset from dead astern
   pitch: 0.13,
   dist: 13.5,

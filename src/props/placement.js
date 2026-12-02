@@ -2,17 +2,9 @@
 //  LANDMARKS  —  endless, deterministic, recycled from a pool
 // ═══════════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { PAL } from '../config.js';
 import { scene } from '../core.js';
-import { hash2i, makePropMaterial } from './builder.js';
+import { hash2i, propMaterial, propUniforms } from './builder.js';
 import { PROPS } from './islands.js';
-import { GIANTS } from './giants.js';
-
-const propMat = makePropMaterial(scene.fog.near, scene.fog.far, 1.0, PAL.rock);
-// The giants stand kilometres off: a far longer haze curve that deliberately
-// never closes, so they hold as pale silhouettes instead of dissolving into
-// the sky. Their stone is lighter too — that is what distance does to colour.
-const giantMat = makePropMaterial(2600, 26000, 0.88, 0x4a4658);
 
 function pickTable(props) {
   const t = [];
@@ -31,19 +23,11 @@ function makePool(n, mat, geo) {
   return pool;
 }
 
-// Two scales, one placement routine. The salts must not overlap or the
-// giants would land on exactly the same cells as the near islands.
+// The megastructures live in mega/sites.js; this is the near scatter.
 const ISLAND_CFG = {
-  cell: 900, range: 4, chance: 0.15, vis: 3200,     // beyond vis the fog has eaten them
+  cell: 900, range: 5, chance: 0.15, vis: 4200,
   salt: 1, props: PROPS, pick: pickTable(PROPS),
-  pool: makePool(16, propMat, PROPS[0].geo),
-};
-// Tuned so roughly two stand on the horizon at a time and the sea is empty
-// about one time in seven — they stop being wondrous if they are always there.
-const GIANT_CFG = {
-  cell: 10000, range: 3, chance: 0.13, vis: 20000,
-  salt: 21, props: GIANTS, pick: pickTable(GIANTS),
-  pool: makePool(7, giantMat, GIANTS[0].geo),
+  pool: makePool(24, propMaterial, PROPS[0].geo),
 };
 
 function placeProps(cfg, px, pz) {
@@ -82,11 +66,11 @@ function placeProps(cfg, px, pz) {
 }
 
 export function refreshIslands(px, pz) { placeProps(ISLAND_CFG, px, pz); }
-export function refreshGiants(px, pz) { placeProps(GIANT_CFG, px, pz); }
 
 // drifting props hover and turn very slowly
-export function updateProps(t, dt) {
-  for (const pool of [ISLAND_CFG.pool, GIANT_CFG.pool]) {
+export function updateProps(t, dt, eye) {
+  propUniforms.uEye.value.copy(eye);
+  for (const pool of [ISLAND_CFG.pool]) {
     for (const m of pool) {
       if (!m.visible) continue;
       const p = m.userData.prop;

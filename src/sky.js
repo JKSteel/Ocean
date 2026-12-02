@@ -23,6 +23,9 @@ export const skyUniforms = {
   uHorizonLow: { value: new THREE.Color(PAL.horizonLow) },
   uSunColor:   { value: new THREE.Color(PAL.sun) },
   uSunDir:     { value: sunDir },
+  // aerial perspective (ATMOS_GLSL)
+  uFogDensity: { value: 1.4e-4 },
+  uFogHeight:  { value: 400 },
 };
 
 // ── sky dome ──────────────────────────────────────────────────────

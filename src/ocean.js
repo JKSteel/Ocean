@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PAL } from './config.js';
 import { scene } from './core.js';
-import { NOISE_GLSL, SKY_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
+import { NOISE_GLSL, SKY_GLSL, ATMOS_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 import { skyUniforms } from './sky.js';
 import { NW, STEEPNESS, waveUniform, wavePhase, sea } from './waves.js';
 
@@ -90,8 +90,8 @@ const oceanMat = new THREE.ShaderMaterial({
       vec2 rel = wp.xz - uEye.xz;
       float dist = length(rel);
       // The grid's spacing grows with distance from ITS centre, not the eye.
-      // Rings sit ~3% of their radius apart, so a wave of length L keeps
-      // enough vertices per cycle out to ~5L. Past that, displacing by it only
+      // Rings sit ~3.6% of their radius apart, so a wave of length L keeps
+      // 5+ vertices per cycle out to ~4.5L. Past that, displacing by it only
       // aliases — and the aliasing crawls as the grid follows the boat. Its
       // shape is carried on by the per-pixel normals instead.
       float gdist = length(position.xz);
@@ -103,7 +103,7 @@ const oceanMat = new THREE.ShaderMaterial({
       for (int i = 0; i < NW; i++){
         vec2  d = uWaveA[i].xy;
         float L = uWaveA[i].w;
-        float fade = 1.0 - smoothstep(L * 3.5, L * 5.5, gdist);
+        float fade = 1.0 - smoothstep(L * 3.0, L * 4.5, gdist);
         float A = uWaveA[i].z * uAmpScale * fade;
 
         float k = 6.28318530718 / L;
@@ -129,7 +129,7 @@ const oceanMat = new THREE.ShaderMaterial({
       ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + /* glsl */`
+  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + /* glsl */`
     uniform float uTime, uAmpScale, uSteep;
     uniform vec4  uWaveA[NW];
     uniform float uPhase[NW];
@@ -234,10 +234,9 @@ const oceanMat = new THREE.ShaderMaterial({
       }
       col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.85);
 
-      // Dissolve into the sky long before the mesh runs out.
-      vec3 toFrag = normalize(vWorld - uEye);
-      float haze = smoothstep(500.0, 3200.0, vDist);
-      col = mix(col, skyColor(toFrag) * 0.97, haze);
+      // Aerial perspective, shared with the landmarks so they sit in the
+      // same air. By the mesh edge (30 km) it has fully become the sky.
+      col = atmosphere(col, vWorld, uEye, 0.0);
 
       gl_FragColor = vec4(col, 1.0);
       ${LOGDEPTH_FRAG}
@@ -245,6 +244,6 @@ const oceanMat = new THREE.ShaderMaterial({
   `,
 });
 
-export const ocean = new THREE.Mesh(makeOceanGeometry(300, 400, 0.7, 4200), oceanMat);
+export const ocean = new THREE.Mesh(makeOceanGeometry(300, 400, 0.7, 30000), oceanMat);
 ocean.frustumCulled = false;
 scene.add(ocean);

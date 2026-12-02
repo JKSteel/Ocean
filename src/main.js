@@ -12,16 +12,17 @@ import { rig, rudder, pennant, updateSail, updatePennant, updateSheet } from './
 import { B, stepBoat, seatBoat } from './boat/physics.js';
 import { updateWake } from './wake.js';
 import { updateParticles, onParticlesResize } from './particles.js';
-import { refreshIslands, refreshGiants, updateProps } from './props/placement.js';
+import { refreshIslands, updateProps } from './props/placement.js';
+import { refreshSites, updateSites, addFixedSite, siteStats } from './props/mega/sites.js';
 import { updateBirds } from './birds.js';
 import { composer, gradePass, resizePost } from './post.js';
-import { updateCamera } from './camera-rig.js';
+import { updateCamera, cam } from './camera-rig.js';
 import { readControls, updateUI } from './ui.js';
 
 const clock = new THREE.Clock();
 let t = 0;
 let islandAcc = 99;
-let giantAcc = 0;
+let siteAcc = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -37,6 +38,9 @@ function animate() {
   const info = stepBoat(dt, t, readControls());
   const seat = seatBoat(t, dt);
   updateCamera(dt, t);
+  // debug: __ocean.photo = { pos: [x,y,z], look: [x,y,z] } pins the camera
+  const photo = window.__ocean && window.__ocean.photo;
+  if (photo) { camera.position.fromArray(photo.pos); camera.lookAt(...photo.look); }
 
   // ── shader uniforms ────────────────────────────────────────────
   oceanUniforms.uTime.value = t;
@@ -69,10 +73,10 @@ function animate() {
   if (islandAcc > 0.6) {
     islandAcc = 0;
     refreshIslands(B.x, B.z);
-    giantAcc++;
-    if (giantAcc > 4) { giantAcc = 0; refreshGiants(B.x, B.z); }   // they move slowly in view
+    if (++siteAcc > 4) { siteAcc = 0; refreshSites(B.x, B.z); }   // they move slowly in view
   }
-  updateProps(t, dt);
+  updateProps(t, dt, camera.position);
+  updateSites(t, dt, camera.position);
 
   updateUI(dt, info);
   composer.render();
@@ -89,9 +93,15 @@ addEventListener('resize', () => {
 // start with a little way on, on a reach
 B.heading = wind.angle + Math.PI * 0.55;
 B.speed = 3.0;
+// A hero structure a few kilometres off the starboard bow, so the first
+// thing you see is something enormous.
+{
+  const a = B.heading + 0.35;
+  addFixedSite(Math.sin(a) * 2600, Math.cos(a) * 2600, 1234567, 'spire');
+}
 refreshIslands(0, 0);
-refreshGiants(0, 0);
+refreshSites(0, 0);
 animate();
 
 // Handle for debugging and automated checks from the console.
-window.__ocean = { B, wind, get t() { return t; } };
+window.__ocean = { B, wind, camera, cam, siteStats, get t() { return t; } };
