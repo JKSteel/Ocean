@@ -22,17 +22,22 @@ import { updateBirds } from './birds.js';
 import { composer, gradePass, resizePost } from './post.js';
 import { updateCamera, cam } from './camera-rig.js';
 import { readControls, updateUI, applySettings } from './ui.js';
-import { S } from './config.js';
+import { S, DEBUG } from './config.js';
+import { updatePerf, onResolutionChange, setDebugStats } from './perf.js';
 
 const clock = new THREE.Clock();
+renderer.info.autoReset = false;       // the composer renders several passes; count the whole frame
 let t = 0;
 let islandAcc = 99;
 let siteAcc = 0;
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 1 / 20);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 1 / 20);
   t += dt;
+  updatePerf(rawDt);
+  renderer.info.reset();
 
   // sun creeps around over many minutes
   sun.azim += dt * 0.0016;
@@ -57,8 +62,10 @@ function animate() {
   const seat = seatBoat(t, dt);
   updateCamera(dt, t);
   // debug: __ocean.photo = { pos: [x,y,z], look: [x,y,z] } pins the camera
-  const photo = window.__ocean && window.__ocean.photo;
-  if (photo) { camera.position.fromArray(photo.pos); camera.lookAt(...photo.look); }
+  if (DEBUG && window.__ocean?.photo) {
+    const photo = window.__ocean.photo;
+    camera.position.fromArray(photo.pos); camera.lookAt(...photo.look);
+  }
 
   // ── shader uniforms ────────────────────────────────────────────
   oceanUniforms.uTime.value = t;
@@ -101,13 +108,15 @@ function animate() {
   composer.render();
 }
 
-addEventListener('resize', () => {
+function resize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   resizePost(window.innerWidth, window.innerHeight);
   onParticlesResize();
-});
+}
+addEventListener('resize', resize);
+onResolutionChange(resize);      // adaptive resolution changed the pixel ratio
 
 // start with a little way on, on a reach
 B.heading = wind.angle + Math.PI * 0.55;
@@ -120,11 +129,19 @@ B.speed = 3.0;
 }
 refreshIslands(0, 0);
 refreshSites(0, 0);
+
+// Handle for debugging and automated checks from the console (?debug only).
+if (DEBUG) {
+  window.__ocean = { B, wind, camera, cam, siteStats, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
+  setDebugStats(() => {
+    const s = siteStats();
+    return `${renderer.info.render.triangles.toLocaleString()} tris  ${renderer.info.render.calls} draws
+sites ${s.live} live, ${s.pending} pending`;
+  });
+}
+
 animate();
 
-// Handle for debugging and automated checks from the console.
 // Launched via Run Ocean.bat: keep a line open to the server so it can
 // shut down (and close its window) when this tab goes away. See vite.config.js.
 if (import.meta.env.MODE === 'play') new EventSource('/__lifeline');
-
-window.__ocean = { B, wind, camera, cam, siteStats, S, applySettings, oceanUniforms, get t() { return t; } };

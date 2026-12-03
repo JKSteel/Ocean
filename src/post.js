@@ -49,6 +49,6 @@ composer.addPass(gradePass);
 composer.addPass(new OutputPass());
 
 export function resizePost(w, h) {
+  composer.setPixelRatio(renderer.getPixelRatio());   // follows adaptive resolution
   composer.setSize(w, h);
-  bloom.setSize(w, h);
 }

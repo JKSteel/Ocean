@@ -24,7 +24,7 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 
 ## Tech
 
-- [ ] **Performance on weaker machines.** Measured 60 fps (the refresh cap) on the Intel Arc 140T at 1280×720. Untested elsewhere. Consider adaptive resolution, and check for frame hitches when a site's geometry generates (currently one structure per frame).
-- [ ] **Shareable build.** `npm run build` is untested. A single-file build (e.g. `vite-plugin-singlefile`) would make it easy to send to people.
-- [ ] **Hide the debug hooks.** `window.__ocean`, the `photo` camera pin and the ocean `uDebug` view are always on. Put them behind a `?debug` URL flag.
-- [ ] **Waves near the camera.** The camera's water-clearance check uses the full wave model, but the GPU fades small waves out near the camera. The error is tiny, but worth knowing about if the camera ever dips into the water.
+- [x] **Performance on weaker machines.** Adaptive resolution (`src/perf.js`) now steps down to ×0.5 when frames run slow, and back up with headroom. It only helps when the GPU is the bottleneck. Untested on hardware other than the Intel Arc 140T.
+- [x] **Shareable build.** `npm run build` makes one self-contained `dist/index.html` (~590 KB) that opens straight from disk.
+- [x] **Hide the debug hooks.** Behind `?debug` now, which also shows a frame-rate / triangle overlay.
+- [x] **Waves near the camera.** Checked: the faded waves add up to under 0.1 m there, well inside the camera's 1.1 m clearance. No change needed.

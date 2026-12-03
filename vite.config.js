@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { viteSingleFile } from 'vite-plugin-singlefile';
 
 // ── lifeline ──────────────────────────────────────────────────────
 // In "play" mode (what Run Ocean.bat starts), the page holds a server-sent
@@ -42,6 +43,9 @@ function lifeline() {
   };
 }
 
+// `npm run build` produces one self-contained dist/index.html — all the
+// code inlined — that opens straight from disk or can be sent to someone.
 export default defineConfig({
-  plugins: [lifeline()],
+  plugins: [lifeline(), viteSingleFile()],
+  build: { chunkSizeWarningLimit: 2000 },
 });

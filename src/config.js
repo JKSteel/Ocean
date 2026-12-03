@@ -42,3 +42,7 @@ export const DEFAULTS = {
   fov:      54,
 };
 export const S = Object.assign({}, DEFAULTS);
+
+// Add ?debug to the URL for the frame-rate overlay and the console handle
+// window.__ocean (state, settings, photo camera pin, ocean debug view).
+export const DEBUG = new URLSearchParams(location.search).has('debug');
