@@ -189,6 +189,21 @@ const sailMat = new THREE.MeshStandardMaterial({
   roughness: 0.92,
   side: THREE.DoubleSide,
 });
+// Light through the cloth: with the sun behind the sail, its lit back face
+// glows through to the side you're looking at.
+export const sailLight = { uSunView: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() } };
+sailMat.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, sailLight);
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec3 uSunView, uSunCol;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        // normal faces the viewer here, so the sun is behind the cloth when
+        // it points away from that normal
+        float back = max(dot(-normal, uSunView), 0.0);
+        totalEmissiveRadiance += diffuseColor.rgb * uSunCol * pow(back, 1.5) * 0.55;
+      }`);
+};
 const sail = new THREE.Mesh(makeSailGeometry(), sailMat);
 sail.frustumCulled = false;
 rig.add(sail);

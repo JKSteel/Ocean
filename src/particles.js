@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { renderer, scene, camera } from './core.js';
 import { wind } from './wind.js';
+import { localWind } from './windshadow.js';
 import { B } from './boat/physics.js';
 import { boat } from './boat/model.js';
 import { LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
@@ -82,7 +83,7 @@ function updateMotes(dt, t) {
   moteMat.uniforms.uTime.value = t;
   moteMat.uniforms.uEye.value.copy(camera.position);
   const p = moteGeo.attributes.position.array;
-  const wx = wind.vec.x * 0.55, wz = wind.vec.y * 0.55;
+  const wx = localWind.vec.x * 0.55, wz = localWind.vec.y * 0.55;   // motes go still in a lee
   for (let i = 0; i < MOTE_N; i++) {
     p[i * 3]     += wx * dt;
     p[i * 3 + 2] += wz * dt;

@@ -70,6 +70,9 @@ export const oceanUniforms = Object.assign({
   uSand:       { value: new THREE.Color(PAL.sand) },
   uNC3:        { value: new THREE.Vector2() },
   uDebug:      { value: 0 },      // 1: show shore (R), near (G), foam (B)
+  // the boat's shadow, projected by boat/shadow.js
+  uShTri:      { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
+  uShHull:     { value: new THREE.Vector4(0, 0, 0, 0) },
 }, skyUniforms);
 
 // Noise scales and drifts — the CPU needs them to compute the centres.
@@ -155,6 +158,31 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform float uShoreSize, uShoreSizeN;
     uniform vec3  uShelf, uSand;
     uniform float uDebug;
+    uniform vec2  uShTri[3];
+    uniform vec4  uShHull;
+
+    // signed distance to a triangle (negative inside)
+    float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2){
+      vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
+      vec2 v0 = p - p0, v1 = p - p1, v2 = p - p2;
+      vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+      vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+      vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+      float s = sign(e0.x * e2.y - e0.y * e2.x);
+      vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                       vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+                       vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+      return -sqrt(d.x) * sign(d.y);
+    }
+
+    float boatShadow(vec2 p){
+      if (uShHull.w <= 0.0 || length(p - uShHull.xy) > 40.0) return 0.0;
+      float s = 1.0 - smoothstep(-0.05, 0.4, sdTri(p, uShTri[0], uShTri[1], uShTri[2]));
+      vec2 f = vec2(sin(uShHull.z), cos(uShHull.z));
+      vec2 d = p - uShHull.xy;
+      vec2 l = vec2(dot(d, vec2(f.y, -f.x)) / 0.95, dot(d, f) / uShHull.w);
+      return max(s * 0.8, 1.0 - smoothstep(0.75, 1.2, length(l)));
+    }
 
     varying vec3  vWorld;
     varying vec2  vRest;
@@ -249,16 +277,20 @@ const oceanMat = new THREE.ShaderMaterial({
       vec3 shelf = mix(uShelf, uSand * 0.75, smoothstep(0.85, 1.0, shore) * 0.4);
       water = mix(water, shelf, smoothstep(0.0, 0.7, shore) * 0.95);
 
+      // the boat's shadow: no glints, a darker body
+      float bsh = boatShadow(vWorld.xz);
+      water *= 1.0 - 0.45 * bsh;
+
       // Sun bleeding through the back of a wave.
       float through = pow(max(dot(V, -uSunDir), 0.0), 3.0);
       water += uScatter * through * pow(lift, 2.0) * 0.55;
 
-      vec3 col = mix(water, sky, fres);
+      vec3 col = mix(water, sky * (1.0 - 0.3 * bsh), fres);
 
       // Specular: a tight sun spike plus a broad sheen.
       vec3 H = normalize(V + uSunDir);
       float ndh = max(dot(N, H), 0.0);
-      col += uSunColor * (pow(ndh, 900.0) * 5.5 + pow(ndh, 60.0) * 0.22);
+      col += uSunColor * (pow(ndh, 900.0) * 5.5 + pow(ndh, 60.0) * 0.22) * (1.0 - bsh);
 
       // Foam on the sharpest crests.
       float fn = fbm(rel * 0.55 + uNC1);

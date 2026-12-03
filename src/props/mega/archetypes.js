@@ -16,6 +16,7 @@ class Ctx {
     this.hi = new MegaBuilder();      // full detail
     this.lo = new MegaBuilder();      // massing only, for distance
     this.colliders = [];
+    this.casters = [];                // tall pieces, for wind shadow
     this.frame = new THREE.Matrix4();
     this.float = false;
   }
@@ -46,6 +47,12 @@ class Ctx {
         const pp = faceIds[i] === FACE.PY ? Object.assign({}, p, { minLeaf: p.minLeaf * 1.6, glyphP: 0.02 }) : p;
         greeble(this.hi, this.rng, F, 0, 0, F.w, F.h, pp);
       });
+    }
+
+    // anything big and tall blocks the wind
+    if (!this.float && Math.max(sx, sz) > 25 && cy + sy / 2 > 30) {
+      const c = new THREE.Vector3(cx, 0, cz).applyMatrix4(this.frame);
+      this.casters.push({ x: c.x, z: c.z, r: Math.max(sx, sz) / 2, top: cy + sy / 2 });
     }
 
     // footprint where it meets the sea — grown by how far the greeble
@@ -80,6 +87,7 @@ class Ctx {
       hi: this.hi.build(),
       lo: this.lo.build(),
       colliders: this.colliders,
+      casters: this.casters,
       float: this.float,
     }, extra);
   }

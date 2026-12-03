@@ -7,7 +7,7 @@ import { renderer, camera } from './core.js';
 import { updateSunDir, placeLights } from './sky.js';
 import { applyPalette, veilColour } from './palette.js';
 import { bloom } from './post.js';
-import { wind } from './wind.js';
+import { localWind } from './windshadow.js';
 import { B, NO_GO } from './boat/physics.js';
 
 // ── notes ─────────────────────────────────────────────────────────
@@ -127,6 +127,7 @@ const elKnots = document.getElementById('knots');
 }
 
 let uiAcc = 0;
+let inLee = false;
 export function updateUI(dt, info) {
   if (noteTimer > 0) {
     noteTimer -= dt;
@@ -141,7 +142,10 @@ export function updateUI(dt, info) {
   // SVG rotates clockwise, which is toward starboard — the same sign as beta.
   const deg = THREE.MathUtils.radToDeg(info.beta);
   elWindArrow.setAttribute('transform', `rotate(${deg.toFixed(1)})`);
-  elWindArrow.setAttribute('opacity', (0.55 + THREE.MathUtils.clamp(wind.speed / 14, 0, 0.45)).toFixed(2));
+  elWindArrow.setAttribute('opacity', (0.3 + THREE.MathUtils.clamp(localWind.speed / 14, 0, 0.6)).toFixed(2));
+  // say so when a structure takes the wind
+  if (localWind.factor < 0.55 && !inLee) { inLee = true; flashNote('in the lee'); }
+  else if (localWind.factor > 0.8 && inLee) { inLee = false; flashNote('wind fills in'); }
 
   // Sail tick shows the boom, swung to leeward. The boom tip sits at local
   // (-L sin s, -L cos s); mapped to this rose (bow up, starboard right) that

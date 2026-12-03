@@ -2,7 +2,7 @@
 //  BOAT STATE + SAILING PHYSICS
 // ═══════════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { wind } from '../wind.js';
+import { localWind } from '../windshadow.js';
 import { sampleOcean, oceanHeightAt } from '../waves.js';
 import { boat, BOAT_LEN, BOAT_BEAM } from './model.js';
 
@@ -17,6 +17,7 @@ export const B = {
   heel: 0,
   pitch: 0,
   roll: 0,
+  vy: 0, vPitch: 0, vRoll: 0,   // the hull has momentum: it rides the swell, not traces it
   luff: 0,
   autoTrim: true,
   drive: 0,
@@ -45,7 +46,7 @@ export function stepBoat(dt, t, ctl) {
                _fwd.y * B.speed + _right.y * B.lateral);
 
   // apparent wind = true wind - boat velocity
-  _app.set(wind.vec.x - _boatVel.x, wind.vec.y - _boatVel.y);
+  _app.set(localWind.vec.x - _boatVel.x, localWind.vec.y - _boatVel.y);
   const appSpeed = _app.length();
 
   // where the apparent wind comes FROM, in boat frame
@@ -139,6 +140,12 @@ export function stepBoat(dt, t, ctl) {
 }
 
 // ── place the hull on the water, matching the surface it sits in ──
+// spring constants (1/s²) and damping (1/s): roughly 1.2 s heave period,
+// slightly under-damped so it settles with one soft bob
+const HEAVE_K = 28, HEAVE_C = 4.2;
+const PITCH_K = 38, PITCH_C = 5.5;
+const ROLL_K = 20, ROLL_C = 2.6;
+let seated = false;
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _xAxis = new THREE.Vector3(1, 0, 0);
@@ -146,6 +153,7 @@ const _zAxis = new THREE.Vector3(0, 0, 1);
 const _yAxis = new THREE.Vector3(0, 1, 0);
 
 export function seatBoat(t, dt) {
+  if (!seated) { B.y = oceanHeightAt(B.x, B.z, t).y + 0.14; seated = true; }
   const c = Math.cos(B.heading), sn = Math.sin(B.heading);
   const L = BOAT_LEN * 0.42, W = BOAT_BEAM * 0.55;
 
@@ -161,14 +169,22 @@ export function seatBoat(t, dt) {
   const yst = oceanHeightAt(sx, sz, t).y;
 
   const yAvg = (yb + ys + yp + yst) * 0.25;
-  B.y = yAvg + 0.14;
 
-  const pitchT = Math.atan2(yb - ys, L * 2);
+  // Buoyancy as springs: the water pulls the hull toward where it would
+  // float, the hull's mass makes it lag and overshoot a little. Roll is the
+  // softest axis, so a beam sea rocks the boat more than it pitches.
+  const yT = yAvg + 0.14;
+  // bow lifts a touch as speed builds
+  const pitchT = Math.atan2(yb - ys, L * 2) + THREE.MathUtils.clamp(B.speed, 0, 7) * 0.007;
   // positive roll about +z lifts port; starboard higher ⇒ heel to port ⇒ negative
   const rollT = Math.atan2(yp - yst, W * 2);
 
-  B.pitch += (pitchT - B.pitch) * Math.min(1, dt * 7.0);
-  B.roll  += (rollT - B.roll) * Math.min(1, dt * 7.0);
+  B.vy     += (HEAVE_K * (yT - B.y) - HEAVE_C * B.vy) * dt;
+  B.vPitch += (PITCH_K * (pitchT - B.pitch) - PITCH_C * B.vPitch) * dt;
+  B.vRoll  += (ROLL_K * (rollT - B.roll) - ROLL_C * B.vRoll) * dt;
+  B.y     += B.vy * dt;
+  B.pitch += B.vPitch * dt;
+  B.roll  += B.vRoll * dt;
 
   boat.position.set(B.x, B.y, B.z);
   boat.quaternion.setFromAxisAngle(_yAxis, B.heading);

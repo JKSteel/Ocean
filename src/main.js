@@ -8,8 +8,11 @@ import { ocean, oceanUniforms, NOISE_FIELDS } from './ocean.js';
 import { noiseCentre } from './noise.js';
 import { updateWavePhases } from './waves.js';
 import { wind, updateWind } from './wind.js';
-import { rig, rudder, pennant, updateSail, updatePennant, updateSheet } from './boat/model.js';
+import { updateLocalWind, localWind } from './windshadow.js';
+import { rig, rudder, pennant, updateSail, updatePennant, updateSheet, sailLight } from './boat/model.js';
+import { sunDir, sunLight } from './sky.js';
 import { B, stepBoat, seatBoat } from './boat/physics.js';
+import { updateBoatShadow } from './boat/shadow.js';
 import { updateWake } from './wake.js';
 import { collideBoat } from './collision.js';
 import { emitSpray } from './particles.js';
@@ -45,6 +48,7 @@ function animate() {
   placeLights();
 
   updateWind(t, dt);
+  updateLocalWind(B.x, B.z, t, dt);
   const info = stepBoat(dt, t, readControls());
   const hit = collideBoat();
   if (hit.strength > 0.5) {
@@ -89,6 +93,9 @@ function animate() {
   pennant.rotation.y = info.beta;          // pennant points downwind, in the boat's frame
   rudder.rotation.y = -B.rudder * 0.42;
   updateSheet(B.sailAngle);
+  updateBoatShadow();
+  sailLight.uSunView.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
+  sailLight.uSunCol.value.copy(sunLight.color).multiplyScalar(sunLight.intensity);
 
   updateWake(dt);
   updateShore(B.x, B.z);
@@ -132,7 +139,7 @@ refreshSites(0, 0);
 
 // Handle for debugging and automated checks from the console (?debug only).
 if (DEBUG) {
-  window.__ocean = { B, wind, camera, cam, siteStats, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
+  window.__ocean = { B, wind, localWind, camera, cam, siteStats, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
   setDebugStats(() => {
     const s = siteStats();
     return `${renderer.info.render.triangles.toLocaleString()} tris  ${renderer.info.render.calls} draws

@@ -14,12 +14,12 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 - [ ] **Clouds with depth.** Clouds are a flat layer. Towering cumulus on the horizon, and cloud shadows drifting over the sea.
 - [ ] **Full day/night cycle.** The sun slider already blends midday and golden hour. Extend it with night: stars, the planet's night side, glyphs as the main light.
 - [ ] **Ocean detail.** Move from 6 hand-picked waves to a proper spectrum (more waves, or FFT). The CPU only needs the big waves for buoyancy.
-- [ ] Small things: light through the sail, a shadow under the boat.
+- [x] Small things: light through the sail, a shadow under the boat (hull and sail, projected along the sun).
 
 ## Sailing and gameplay
 
-- [ ] **Buoyancy.** The hull is glued to the surface. Add heave and pitch with weight (a spring-damper) so it rides over swell instead of tracing it.
-- [ ] **Wind shadow.** The sail should lose drive in the lee of a structure. A nice gameplay beat with almost no art cost.
+- [x] **Buoyancy.** Heave, pitch and roll are now springs with damping (`seatBoat`), so the hull lags, overshoots and rocks. The bow lifts a little with speed.
+- [x] **Wind shadow.** `windshadow.js`: a lee about 7× an obstacle's height downwind, where the wind drops to ~15% and swirls. The rose arrow dims and a note says "in the lee".
 - [ ] **A reason to sail somewhere.** A discovery log of sites, a simple chart, landmarks to find.
 
 ## Tech

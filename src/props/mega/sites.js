@@ -87,6 +87,7 @@ function evict(keep) {
 // ── live meshes ───────────────────────────────────────────────────
 const live = new Map();        // "siteKey/i" -> { mesh, part, geo, site }
 export const colliders = [];   // world-space footprints, for the boat
+export const casters = [];     // world-space wind blockers { x, z, r, top }
 
 let pendingBuilds = [];
 
@@ -128,9 +129,13 @@ addShoreSource(() => shoreShapes);
 
 function rebuildColliders() {
   colliders.length = 0;
+  casters.length = 0;
   for (const L of live.values()) {
     if (L.g.float) continue;
     const m = L.mesh, c = Math.cos(m.rotation.y), sn = Math.sin(m.rotation.y);
+    for (const k of L.g.casters) {
+      casters.push({ x: m.position.x + k.x * c + k.z * sn, z: m.position.z - k.x * sn + k.z * c, r: k.r, top: k.top });
+    }
     for (const k of L.g.colliders) {
       colliders.push({
         x: m.position.x + k.x * c + k.z * sn,
