@@ -69,6 +69,7 @@ export const oceanUniforms = Object.assign({
   uShelf:      { value: new THREE.Color(PAL.shelf) },
   uSand:       { value: new THREE.Color(PAL.sand) },
   uNC3:        { value: new THREE.Vector2() },
+  uNC4:        { value: new THREE.Vector2() },
   uDebug:      { value: 0 },      // 1: show shore (R), near (G), foam (B)
   // the boat's shadow, projected by boat/shadow.js
   uShTri:      { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
@@ -84,6 +85,7 @@ export const NOISE_FIELDS = [
   { uniform: 'uNC1', scale: 0.55, vx: 0.05, vz: 0.05 },    // crest foam
   { uniform: 'uNC2', scale: 1.9,  vx: 0.0,  vz: 0.0 },     // wake foam
   { uniform: 'uNC3', scale: 0.07, vx: 0.0,  vz: 0.0 },     // shoreline
+  { uniform: 'uNC4', scale: 0.32, vx: 0.05, vz: 0.03 },    // caustics
 ];
 
 const oceanMat = new THREE.ShaderMaterial({
@@ -96,9 +98,13 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform vec4  uWaveA[NW];
     uniform float uPhase[NW];
     uniform vec3  uEye;
+    uniform sampler2D uShoreTex;
+    uniform vec2  uShoreCenter;
+    uniform float uShoreSize;
 
     varying vec3  vWorld;
     varying vec2  vRest;      // undisplaced position, relative to the eye
+    varying float vDamp;      // wave damping over shallow shelves
     varying float vHeight;
     varying float vDist;
     varying float vCrest;
@@ -118,10 +124,16 @@ const oceanMat = new THREE.ShaderMaterial({
       float crest = 0.0;
       float bigAmp = 0.0;
 
+      // waves shrink over shallow shelves (shore.js does the same on the CPU)
+      vec2 suv = (wp.xz - uShoreCenter) / uShoreSize + 0.5;
+      float damp = 1.0;
+      if (all(greaterThan(suv, vec2(0.0))) && all(lessThan(suv, vec2(1.0))))
+        damp = 1.0 - 0.75 * textureLod(uShoreTex, suv, 0.0).r;
+
       for (int i = 0; i < NW; i++){
         vec2  d = uWaveA[i].xy;
         float L = uWaveA[i].w;
-        float fade = 1.0 - smoothstep(L * 3.0, L * 4.5, gdist);
+        float fade = (1.0 - smoothstep(L * 3.0, L * 4.5, gdist)) * damp;
         float A = uWaveA[i].z * uAmpScale * fade;
 
         float k = 6.28318530718 / L;
@@ -139,6 +151,7 @@ const oceanMat = new THREE.ShaderMaterial({
       vec3 worldPos = wp + disp;
       vWorld  = worldPos;
       vRest   = rel;
+      vDamp   = damp;
       vHeight = disp.y;
       vDist   = dist;
       vCrest  = crest / max(bigAmp, 0.0001);
@@ -157,7 +170,7 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform vec2  uWakeCenter;
     uniform float uWakeSize;
     uniform sampler2D uShoreTex, uShoreTexN;
-    uniform vec2  uShoreCenter, uShoreCenterN, uNC3;
+    uniform vec2  uShoreCenter, uShoreCenterN, uNC3, uNC4;
     uniform float uShoreSize, uShoreSizeN;
     uniform vec3  uShelf, uSand;
     uniform float uDebug;
@@ -191,6 +204,7 @@ const oceanMat = new THREE.ShaderMaterial({
 
     varying vec3  vWorld;
     varying vec2  vRest;
+    varying float vDamp;
     varying float vHeight;
     varying float vDist;
     varying float vCrest;
@@ -205,8 +219,8 @@ const oceanMat = new THREE.ShaderMaterial({
         float L = uWaveA[i].w;
         float w = 1.0 - smoothstep(0.18, 0.45, fp / L);
         float k = 6.28318530718 / L;
-        float A = uWaveA[i].z * uAmpScale * w;
-        float QA = (uSteep / (k * float(NW))) * w;
+        float A = uWaveA[i].z * uAmpScale * w * vDamp;
+        float QA = (uSteep / (k * float(NW))) * w * vDamp;
         float phase = k * dot(d, p) + uPhase[i];
         float S = sin(phase), C = cos(phase);
         n.x -= d.x * k * A * C;
@@ -296,6 +310,16 @@ const oceanMat = new THREE.ShaderMaterial({
       float ssh = sunShadow(vWorld + vec3(0.0, 0.5, 0.0));
       water *= 1.0 - 0.38 * ssh;
       bsh = max(bsh, max(csh * 0.85, ssh * 0.9));
+
+      // Caustics: sunlight focused by the ripples, dancing on the sand
+      if (shore > 0.15 && vDist < 900.0){
+        vec2 cq = rel * 0.32 + uNC4;
+        float c1 = fbm3(cq + vec2(uTime * 0.11, uTime * 0.07));
+        float c2 = fbm3(cq * 1.37 - vec2(uTime * 0.09, -uTime * 0.12) + 9.0);
+        float cau = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 5.0);
+        float fade = smoothstep(0.15, 0.6, shore) * (1.0 - smoothstep(300.0, 900.0, vDist));
+        water += uSunColor * cau * 0.22 * fade * (1.0 - bsh) * max(uSunDir.y, 0.0);
+      }
 
       // Sun bleeding through the back of a wave.
       float through = pow(max(dot(V, -uSunDir), 0.0), 3.0);

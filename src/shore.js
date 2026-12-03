@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { renderer } from './core.js';
 import { oceanUniforms } from './ocean.js';
+import { setShoreDamping } from './waves.js';
 
 const MAX_SHAPES = 512;
 
@@ -131,6 +132,31 @@ function render(map) {
   renderer.setClearColor(keepColor, keepAlpha);
   oceanUniforms[map.uCenter].value.copy(centre);
 }
+
+// The same shelf value the GPU map holds (R channel), computed exactly on
+// the CPU for a point — used to calm the waves the boat feels in shallows.
+export const SHELF_DAMPING = 0.75;
+export function shoreAt(x, z) {
+  let best = 0;
+  for (const src of sources) {
+    for (const s of src()) {
+      const reach = Math.max(s.hx, s.hz) + s.margin;
+      if (Math.abs(x - s.x) > reach || Math.abs(z - s.z) > reach) continue;
+      const c = Math.cos(s.yaw || 0), sn = Math.sin(s.yaw || 0);
+      const wx = x - s.x, wz = z - s.z;
+      const lx = wx * c - wz * sn, lz = wx * sn + wz * c;
+      const r = Math.min(s.round || 0, s.hx, s.hz);
+      const qx = Math.abs(lx) - (s.hx - r), qz = Math.abs(lz) - (s.hz - r);
+      const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
+      const f = THREE.MathUtils.clamp(d / s.margin, 0, 1);
+      const v = 1 - f * f * (3 - 2 * f);
+      best = Math.max(best, v * (2 - v));
+      if (best >= 1) return 1;
+    }
+  }
+  return best;
+}
+setShoreDamping((x, z) => 1 - SHELF_DAMPING * shoreAt(x, z));
 
 export function updateShore(px, pz) {
   for (const map of maps) {

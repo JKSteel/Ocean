@@ -141,6 +141,28 @@ export const skyMat = new THREE.ShaderMaterial({
         }
       }
 
+      // ── towering cumulus banked along the horizon ──
+      if (dir.y > -0.02 && dir.y < 0.17){
+        vec2 az = normalize(dir.xz + 1e-5);
+        // how tall the bank stands on this bearing: gaps, then big towers
+        float tall = smoothstep(0.42, 0.78, fbm(az * 2.6 + 40.0));
+        float topH = 0.012 + 0.11 * tall * (0.55 + 0.45 * fbm(az * 8.0 + 11.0));
+        // billowing outline
+        float puff = fbm(az * 30.0 + vec2(dir.y * 70.0, dir.y * 50.0));
+        float edge = topH + (puff - 0.5) * 0.035 * (0.4 + tall);
+        float inside = smoothstep(edge, edge - 0.01, dir.y) * step(0.004, topH);
+        if (inside > 0.0){
+          float hf = clamp(dir.y / max(topH, 1e-3), 0.0, 1.0);
+          vec3 cc = mix(uCloudDark, uCloudLit, 0.3 + 0.7 * hf * (0.6 + 0.4 * puff));
+          // the side facing the sun is brighter
+          float sunward = max(dot(normalize(vec3(az.x, 0.25, az.y)), uSunDir), 0.0);
+          cc += uSunColor * pow(sunward, 3.0) * 0.3;
+          // they're tens of kilometres off: half lost in the haze
+          cc = mix(cc, skyColor(vec3(dir.x, max(dir.y, 0.0), dir.z)), 0.4 + 0.3 * (1.0 - hf));
+          col = mix(col, cc, inside);
+        }
+      }
+
       gl_FragColor = vec4(col, 1.0);
       ${LOGDEPTH_FRAG}
     }

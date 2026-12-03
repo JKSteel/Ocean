@@ -10,10 +10,10 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 - [x] **More archetypes.** Causeway of arches you can sail under, a half-drowned dome ringed by watchtowers, a snapped tower with its top lying in the sea. The shard now has lit eaves, stalactites, several rings and a beam of light down to the water. Footprints handle tilted pieces.
 - [x] **Shadows.** `sunshadow.js`: a 2.4 km sun shadow map around the boat; structures, islands and rocks cast onto the sea and each other. (The boat keeps its analytic shadow.)
 - [x] **Structures reflected in the water.** `reflection.js`: half-res mirrored render of structures and islands, rippled by the waves, blended over the sky reflection.
-- [ ] **Real shallows.** Shelves are colour and foam only. Add seabed geometry or caustics, and have waves shrink and break over the shelf.
-- [~] **Clouds with depth.** The cloud deck is now anchored to the world (it parallaxes as you sail) and casts drifting shadows on everything. Still a flat layer: towering cumulus on the horizon would add more.
+- [x] **Real shallows.** Waves shrink by up to 75% over the shelves — on the GPU surface and in the CPU physics, so the boat matches — and caustics dance on the sand. No seabed geometry: the turquoise and caustics carry it.
+- [x] **Clouds with depth.** World-anchored cloud deck with drifting shadows, plus towering cumulus banked along the horizon.
 - [ ] **Full day/night cycle.** The sun slider already blends midday and golden hour. Extend it with night: stars, the planet's night side, glyphs as the main light.
-- [ ] **Ocean detail.** Move from 6 hand-picked waves to a proper spectrum (more waves, or FFT). The CPU only needs the big waves for buoyancy.
+- [~] **Ocean detail.** 10 waves now, including a long cross-swell off the wind and chop at odd angles. A full spectrum (FFT) would still be a step up.
 - [x] Small things: light through the sail, a shadow under the boat (hull and sail, projected along the sun).
 
 ## Sailing and gameplay
