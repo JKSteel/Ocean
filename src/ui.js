@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { S, DEFAULTS } from './config.js';
 import { renderer, camera } from './core.js';
-import { updateSunDir, placeLights } from './sky.js';
-import { applyPalette, veilColour } from './palette.js';
+import { updateSunDir, placeLights, sun } from './sky.js';
+import { applyPalette, veilColour, nightFactor } from './palette.js';
 import { bloom } from './post.js';
 import { localWind } from './windshadow.js';
 import { B, NO_GO } from './boat/physics.js';
@@ -54,19 +54,35 @@ export function readControls() {
 const SETTINGS = [
   { key: 'wind',     label: 'Wind',        min: 1,    max: 17,  step: 0.5,  fmt: v => (v * 1.94384).toFixed(0) + ' kn' },
   { key: 'waves',    label: 'Wave height', min: 0,    max: 2,   step: 0.05, fmt: v => v.toFixed(2) + '×' },
-  { key: 'sunElev',  label: 'Sun height',  min: 1.5,  max: 70,  step: 0.5,  fmt: v => v.toFixed(1) + '°' },
+  { key: 'time',     label: 'Time of day', min: 0,    max: 24,  step: 0.05, fmt: v => { const h = Math.floor(v) % 24, m = Math.floor((v % 1) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); } },
+  { key: 'dayLen',   label: 'Day passes',  min: 0,    max: 60,  step: 1,    fmt: v => v === 0 ? 'held still' : `over ${v} min` },
   { key: 'exposure', label: 'Brightness',  min: 0.45, max: 1.8, step: 0.01, fmt: v => v.toFixed(2) },
   { key: 'bloom',    label: 'Glow',        min: 0,    max: 1.4, step: 0.02, fmt: v => v.toFixed(2) },
   { key: 'fov',      label: 'View',        min: 38,   max: 82,  step: 1,    fmt: v => v.toFixed(0) + '°' },
 ];
 
 export function applySettings() {
-  renderer.toneMappingExposure = S.exposure;
   bloom.strength = S.bloom;
   if (camera.fov !== S.fov) { camera.fov = S.fov; camera.updateProjectionMatrix(); }
+  applyTime();
+}
+
+// Everything that follows the clock. Called on every change, and every
+// frame while the day is passing.
+export function applyTime() {
   updateSunDir();
   placeLights();
-  applyPalette(S.sunElev);
+  applyPalette(sun.elev);
+  // eyes adjust: open up the exposure at night
+  renderer.toneMappingExposure = S.exposure * (1 + 0.9 * nightFactor);
+}
+
+// Keep a slider in step when code changes its value (the passing day).
+export function syncSetting(key) {
+  const r = uiRows[key];
+  if (!r) return;
+  r.inp.value = S[key];
+  r.valEl.textContent = r.spec.fmt(S[key]);
 }
 
 const rowsEl = document.getElementById('rows');
@@ -103,7 +119,7 @@ document.getElementById('reset').addEventListener('click', () => {
   flashNote('defaults restored');
 });
 
-document.getElementById('veil').style.background = veilColour(S.sunElev);
+document.getElementById('veil').style.background = veilColour(sun.elev);
 
 function togglePanel() {
   panel.classList.toggle('open');

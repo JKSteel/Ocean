@@ -9,7 +9,7 @@ import { noiseCentre } from './noise.js';
 import { updateWavePhases } from './waves.js';
 import { wind, updateWind } from './wind.js';
 import { updateLocalWind, localWind } from './windshadow.js';
-import { rig, rudder, pennant, updateSail, updatePennant, updateSheet, sailLight } from './boat/model.js';
+import { rig, rudder, pennant, updateSail, updatePennant, updateSheet, sailLight, lanternOn, lanternWorld } from './boat/model.js';
 import { sunDir, sunLight } from './sky.js';
 import { B, stepBoat, seatBoat } from './boat/physics.js';
 import { updateBoatShadow } from './boat/shadow.js';
@@ -26,7 +26,7 @@ import { refreshSites, updateSites, addFixedSite, siteStats, siteParts } from '.
 import { updateBirds } from './birds.js';
 import { composer, gradePass, resizePost } from './post.js';
 import { updateCamera, cam } from './camera-rig.js';
-import { readControls, updateUI, applySettings } from './ui.js';
+import { readControls, updateUI, applySettings, applyTime, syncSetting } from './ui.js';
 import { S, DEBUG } from './config.js';
 import { updatePerf, onResolutionChange, setDebugStats } from './perf.js';
 
@@ -34,6 +34,8 @@ const clock = new THREE.Clock();
 renderer.info.autoReset = false;       // the composer renders several passes; count the whole frame
 let t = 0;
 let islandAcc = 99;
+let timeSync = 0;
+const _lan = new THREE.Vector3();
 let siteAcc = 0;
 
 function animate() {
@@ -44,10 +46,12 @@ function animate() {
   updatePerf(rawDt);
   renderer.info.reset();
 
-  // sun creeps around over many minutes
-  sun.azim += dt * 0.0016;
-  updateSunDir();
-  placeLights();
+  // the day passes, if it's been asked to
+  if (S.dayLen > 0) {
+    S.time = (S.time + dt * 24 / (S.dayLen * 60)) % 24;
+    applyTime();
+    if ((timeSync += dt) > 0.5) { timeSync = 0; syncSetting('time'); }
+  }
 
   updateWind(t, dt);
   updateLocalWind(B.x, B.z, t, dt);
@@ -97,6 +101,8 @@ function animate() {
   rudder.rotation.y = -B.rudder * 0.42;
   updateSheet(B.sailAngle);
   updateBoatShadow();
+  lanternWorld(_lan);
+  oceanUniforms.uLantern.value.set(_lan.x, _lan.y, _lan.z, lanternOn);
   sailLight.uSunView.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
   sailLight.uSunCol.value.copy(sunLight.color).multiplyScalar(sunLight.intensity);
 

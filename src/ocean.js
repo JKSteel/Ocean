@@ -77,6 +77,7 @@ export const oceanUniforms = Object.assign({
   // planar reflection, rendered by reflection.js
   uRefl:       { value: null },
   uReflMat:    { value: new THREE.Matrix4() },
+  uLantern:    { value: new THREE.Vector4() },   // xyz, brightness
 }, skyUniforms);
 
 // Noise scales and drifts — the CPU needs them to compute the centres.
@@ -177,6 +178,7 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform vec2  uShTri[3];
     uniform sampler2D uRefl;
     uniform mat4  uReflMat;
+    uniform vec4  uLantern;
     uniform vec4  uShHull;
 
     // signed distance to a triangle (negative inside)
@@ -353,7 +355,20 @@ const oceanMat = new THREE.ShaderMaterial({
         float contact = smoothstep(0.955, 0.995, near + (sn - 0.5) * 0.03);
         foam = max(foam, max(edge * 0.7, contact * 0.9));
       }
-      col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.85);
+      // foam is lit like anything else: white by day, dim by moonlight
+      float foamLight = clamp(dot(uHorizon, vec3(0.3, 0.5, 0.2)) * 1.6
+                            + max(uSunDir.y, 0.0) * dot(uSunColor, vec3(0.3, 0.5, 0.2)) * 0.7, 0.05, 1.0);
+      col = mix(col, uFoam * foamLight, clamp(foam, 0.0, 1.0) * 0.85);
+
+      // the boat's lantern: a warm pool on the water, and its glint
+      if (uLantern.w > 0.001){
+        vec3 Lv = uLantern.xyz - vWorld;
+        float ld = length(Lv);
+        vec3 L = Lv / ld;
+        float pool = uLantern.w / (1.0 + ld * ld * 0.12);
+        float glint = pow(max(dot(N, normalize(V + L)), 0.0), 120.0) * uLantern.w * 3.0 / (1.0 + ld * 0.15);
+        col += vec3(1.0, 0.62, 0.28) * (pool * 0.1 * (0.3 + 0.7 * max(dot(N, L), 0.0)) + glint * 0.35);
+      }
 
       // Aerial perspective, shared with the landmarks so they sit in the
       // same air. By the mesh edge (30 km) it has fully become the sky.

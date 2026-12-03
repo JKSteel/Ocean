@@ -323,6 +323,30 @@ hullGroup.add(rudder);
   rudder.add(tiller);
 }
 
+// a lantern on a short post at the stern, lit from dusk
+const lanternGlass = new THREE.MeshBasicMaterial({ color: 0xffb060, toneMapped: true });
+const lanternLight = new THREE.PointLight(0xffaa55, 0, 16, 2);
+{
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 6), sparMat);
+  post.position.set(0.55, 0.85, -BOAT_LEN / 2 + 0.45);
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), lanternGlass);
+  glass.position.set(0.55, 1.45, -BOAT_LEN / 2 + 0.45);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.1, 8), sparMat);
+  cap.position.set(0.55, 1.58, -BOAT_LEN / 2 + 0.45);
+  lanternLight.position.copy(glass.position);
+  hullGroup.add(post, glass, cap, lanternLight);
+}
+const _lantern = new THREE.Color(0xffb060);
+export let lanternOn = 0;
+export function setLantern(k) {
+  lanternOn = k;
+  lanternLight.intensity = k * 6;
+  lanternGlass.color.copy(_lantern).multiplyScalar(0.25 + k * 5);   // bright enough to bloom at night
+}
+export function lanternWorld(out) {
+  return out.set(0.55, 1.45, -BOAT_LEN / 2 + 0.45).applyMatrix4(hullGroup.matrixWorld);
+}
+
 // a small robed figure at the tiller — the Journey nod
 {
   const robeMat = new THREE.MeshStandardMaterial({ color: 0xc0472f, roughness: 0.95 });

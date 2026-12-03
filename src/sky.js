@@ -3,16 +3,31 @@ import { PAL, S } from './config.js';
 import { scene } from './core.js';
 import { NOISE_GLSL, SKY_GLSL, CLOUD_GLSL, CLOUD_SCALE, CLOUD_PERIOD, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 
-// The sun's height comes from the settings; its bearing drifts imperceptibly.
-export const sun = { azim: THREE.MathUtils.degToRad(24) };
-export const sunDir = new THREE.Vector3();
+// ── time of day ───────────────────────────────────────────────────
+// S.time (hours) puts the sun on a simple arc: rising at 6:00, highest at
+// noon, setting at 18:00, crossing the sky east to west. Below the horizon
+// the light swaps to the moon, opposite the sun — so every shader that
+// lights by uSunDir is moonlit at night with no extra work, and the sky's
+// sun disc becomes the moon.
+export const MAX_ELEV = 62;
+export const sun = { elev: 40, azim: 0, lightFade: 1, isMoon: false };
+export const sunDir = new THREE.Vector3();        // the light: sun by day, moon by night
+export const trueSunDir = new THREE.Vector3();    // always the sun (the planet's phase)
+function dirFrom(elevDeg, azim, out) {
+  const el = THREE.MathUtils.degToRad(elevDeg);
+  return out.set(Math.cos(el) * Math.sin(azim), Math.sin(el), Math.cos(el) * Math.cos(azim)).normalize();
+}
 export function updateSunDir() {
-  const el = THREE.MathUtils.degToRad(S.sunElev);
-  sunDir.set(
-    Math.cos(el) * Math.sin(sun.azim),
-    Math.sin(el),
-    Math.cos(el) * Math.cos(sun.azim)
-  ).normalize();
+  const h = ((S.time % 24) + 24) % 24;
+  sun.elev = MAX_ELEV * Math.sin((h - 6) / 12 * Math.PI);
+  // bearing chosen so mid-afternoon lights the opening view from the side
+  sun.azim = THREE.MathUtils.degToRad(24 + (h - 15.4) * 15);
+  dirFrom(sun.elev, sun.azim, trueSunDir);
+  sun.isMoon = sun.elev < 0;
+  if (sun.isMoon) dirFrom(-sun.elev * 0.85, sun.azim + Math.PI, sunDir);
+  else sunDir.copy(trueSunDir);
+  // dim through the hand-over at the horizon, so the swap can't be seen
+  sun.lightFade = THREE.MathUtils.smoothstep(Math.abs(sun.elev), 0.5, 5);
 }
 updateSunDir();
 
@@ -63,6 +78,8 @@ export const skyMat = new THREE.ShaderMaterial({
     uCloudLit:   { value: new THREE.Color(PAL.cloudLit) },
     uCloudDark:  { value: new THREE.Color(PAL.cloudDark) },
     uPlanetDir:  { value: planetDir },
+    uTrueSun:    { value: trueSunDir },   // the planet's phase follows the real sun, even at night
+    uNight:      { value: 0 },
     uPlanetR:    { value: THREE.MathUtils.degToRad(13) },
     uPlanetA:    { value: new THREE.Color(0xc9d6e6) },
     uPlanetB:    { value: new THREE.Color(0x8f9fc4) },
@@ -78,7 +95,23 @@ export const skyMat = new THREE.ShaderMaterial({
   fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + CLOUD_GLSL + /* glsl */`
     uniform float uTime, uPlanetR;
     uniform vec2  uWind;
-    uniform vec3  uCloudLit, uCloudDark, uPlanetDir, uPlanetA, uPlanetB;
+    uniform vec3  uCloudLit, uCloudDark, uPlanetDir, uPlanetA, uPlanetB, uTrueSun;
+    uniform float uNight;
+
+    // stars: a hashed grid on the sky sphere, twinkling, gone by day
+    vec3 stars(vec3 dir){
+      if (uNight < 0.01 || dir.y < 0.0) return vec3(0.0);
+      vec3 p = dir * 260.0;
+      vec3 c = floor(p);
+      float h = hash21(c.xy + c.z * 37.0);
+      if (h < 0.9965) return vec3(0.0);
+      vec3 f = fract(p) - 0.5;
+      float d = length(f);
+      float b = (h - 0.9965) / 0.0035;
+      float tw = 0.75 + 0.25 * sin(uTime * (2.0 + b * 3.0) + h * 300.0);
+      vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), fract(h * 997.0));
+      return tint * smoothstep(0.35, 0.0, d) * (0.4 + 2.0 * b * b) * tw * uNight * smoothstep(0.0, 0.15, dir.y);
+    }
     varying vec3  vDir;
 
     // ── planet: a lit sphere seen through our own air ──
@@ -93,7 +126,7 @@ export const skyMat = new THREE.ShaderMaterial({
       if (r < 1.0){
         float w = sqrt(1.0 - r * r);
         vec3 n = normalize(T * o.x + Bt * o.y - uPlanetDir * w);
-        float lit = dot(n, uSunDir);
+        float lit = dot(n, uTrueSun);
         // cloud bands around a tilted axis, warped so they swirl
         vec3 ax = normalize(vec3(0.3, 1.0, 0.2));
         float lat = dot(n, ax);
@@ -110,7 +143,7 @@ export const skyMat = new THREE.ShaderMaterial({
       } else {
         // thin halo just past the limb on the lit side
         vec3 n = normalize(T * o.x + Bt * o.y);
-        float lit = max(dot(n, uSunDir), 0.0);
+        float lit = max(dot(n, uTrueSun), 0.0);
         col += uPlanetA * smoothstep(1.12, 1.0, r) * lit * 0.25 * air;
       }
       return col;
@@ -119,6 +152,7 @@ export const skyMat = new THREE.ShaderMaterial({
     void main(){
       vec3 dir = normalize(vDir);
       vec3 col = skyColor(dir);
+      col += stars(dir);
       col = planet(dir, col);
 
       if (dir.y > 0.005){

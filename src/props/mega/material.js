@@ -20,6 +20,7 @@ export const megaUniforms = Object.assign({
   uGlowCol:  { value: new THREE.Color(PAL.glow) },
   uGround:   { value: new THREE.Color(PAL.deep) },
   uTime:     { value: 0 },
+  uGlowBoost:{ value: 1 },      // the glyphs carry the night (palette.js)
 }, skyUniforms);
 
 export const megaMaterial = new THREE.ShaderMaterial({
@@ -41,7 +42,7 @@ export const megaMaterial = new THREE.ShaderMaterial({
   `,
   fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + CLOUD_GLSL + SHADOW_GLSL + /* glsl */`
     uniform vec3  uEye, uStone, uMoss, uAlgae, uGlowCol, uGround;
-    uniform float uTime, uReflectPass;
+    uniform float uTime, uReflectPass, uGlowBoost;
     varying float vAo, vGlow, vTint, vGlyph;
     varying vec3  vN, vLN, vLocal, vWorld;
 
@@ -147,7 +148,7 @@ export const megaMaterial = new THREE.ShaderMaterial({
       }
       // a slow breathing pulse so the place feels powered
       float pulse = 0.85 + 0.15 * sin(uTime * 0.7 + vLocal.y * 0.01);
-      col = mix(col, uGlowCol * 2.4 * pulse, clamp(glow, 0.0, 1.0));
+      col = mix(col, uGlowCol * 2.4 * pulse * uGlowBoost, clamp(glow, 0.0, 1.0));
 
       // lit seams punch through the haze a little
       col = atmosphere(col, vWorld, uEye, glow * 0.45);

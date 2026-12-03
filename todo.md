@@ -12,7 +12,7 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 - [x] **Structures reflected in the water.** `reflection.js`: half-res mirrored render of structures and islands, rippled by the waves, blended over the sky reflection.
 - [x] **Real shallows.** Waves shrink by up to 75% over the shelves — on the GPU surface and in the CPU physics, so the boat matches — and caustics dance on the sand. No seabed geometry: the turquoise and caustics carry it.
 - [x] **Clouds with depth.** World-anchored cloud deck with drifting shadows, plus towering cumulus banked along the horizon.
-- [ ] **Full day/night cycle.** The sun slider already blends midday and golden hour. Extend it with night: stars, the planet's night side, glyphs as the main light.
+- [x] **Full day/night cycle.** Settings now have Time of day and Day passes (0 = held still, or N real minutes per day). Night palette, moonlight (the light swaps to the moon below the horizon), stars, the planet lit by the hidden sun, glyphs glowing brighter, a lantern on the stern, foam lit by whatever light there is.
 - [~] **Ocean detail.** 10 waves now, including a long cross-swell off the wind and chop at odd angles. A full spectrum (FFT) would still be a step up.
 - [x] Small things: light through the sail, a shadow under the boat (hull and sail, projected along the sun).
 
