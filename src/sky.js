@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PAL, S } from './config.js';
 import { scene } from './core.js';
-import { NOISE_GLSL, SKY_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
+import { NOISE_GLSL, SKY_GLSL, CLOUD_GLSL, CLOUD_SCALE, CLOUD_PERIOD, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 
 // The sun's height comes from the settings; its bearing drifts imperceptibly.
 export const sun = { azim: THREE.MathUtils.degToRad(24) };
@@ -26,7 +26,26 @@ export const skyUniforms = {
   // aerial perspective (ATMOS_GLSL)
   uFogDensity: { value: 1.4e-4 },
   uFogHeight:  { value: 400 },
+  // the cloud deck (CLOUD_GLSL)
+  uCloudCover:  { value: 0.41 },
+  uCloudOrigin: { value: new THREE.Vector2() },
+  // structure shadows (SHADOW_GLSL, filled by sunshadow.js)
+  uSunShadow:    { value: null },
+  uSunShadowMat: { value: new THREE.Matrix4() },
+  uSunShadowOn:  { value: 0 },
+  // 1 while reflection.js renders the mirrored view
+  uReflectPass:  { value: 0 },
 };
+
+// Clouds drift with the wind; the deck coordinate under the eye is that
+// drift plus the eye's own position, wrapped to the field's period.
+const drift = new THREE.Vector2();
+export function updateClouds(dt, eye, windDir) {
+  drift.x -= windDir.x * dt * 0.004;
+  drift.y -= windDir.y * dt * 0.004;
+  const wrap = (a) => ((a % CLOUD_PERIOD) + CLOUD_PERIOD) % CLOUD_PERIOD;
+  skyUniforms.uCloudOrigin.value.set(wrap(eye.x * CLOUD_SCALE + drift.x), wrap(eye.z * CLOUD_SCALE + drift.y));
+}
 
 // A companion planet, fixed in the sky. Placed so it hangs over the first
 // view; its phase follows the sun.
@@ -43,7 +62,6 @@ export const skyMat = new THREE.ShaderMaterial({
     uWind:       { value: new THREE.Vector2(1, 0) },
     uCloudLit:   { value: new THREE.Color(PAL.cloudLit) },
     uCloudDark:  { value: new THREE.Color(PAL.cloudDark) },
-    uCloudCover: { value: 0.41 },
     uPlanetDir:  { value: planetDir },
     uPlanetR:    { value: THREE.MathUtils.degToRad(13) },
     uPlanetA:    { value: new THREE.Color(0xc9d6e6) },
@@ -57,8 +75,8 @@ export const skyMat = new THREE.ShaderMaterial({
       ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + /* glsl */`
-    uniform float uTime, uCloudCover, uPlanetR;
+  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + CLOUD_GLSL + /* glsl */`
+    uniform float uTime, uPlanetR;
     uniform vec2  uWind;
     uniform vec3  uCloudLit, uCloudDark, uPlanetDir, uPlanetA, uPlanetB;
     varying vec3  vDir;
@@ -98,19 +116,13 @@ export const skyMat = new THREE.ShaderMaterial({
       return col;
     }
 
-    // ── clouds: a domain-warped field on a flat ceiling ──
-    float cloudField(vec2 p){
-      vec2 q = p + vec2(fbm(p * 0.55), fbm(p * 0.55 + 5.2)) * 1.4;
-      return fbm(q);
-    }
-
     void main(){
       vec3 dir = normalize(vDir);
       vec3 col = skyColor(dir);
       col = planet(dir, col);
 
       if (dir.y > 0.005){
-        vec2 cp = dir.xz / (dir.y + 0.06) * 0.42 - uWind * uTime * 0.004;
+        vec2 cp = cloudCoordDir(dir);
         float f = cloudField(cp);
         float dens = smoothstep(uCloudCover, uCloudCover + 0.14, f);
         if (dens > 0.001){

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { PAL } from '../config.js';
 import { skyUniforms } from '../sky.js';
-import { SKY_GLSL, ATMOS_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from '../glsl.js';
+import { NOISE_GLSL, SKY_GLSL, ATMOS_GLSL, CLOUD_GLSL, SHADOW_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from '../glsl.js';
 
 // Use imul and unsigned shifts: a signed >> sign-extends, which makes bit 31
 // of the xor always cancel and caps the result at 0.5.
@@ -37,18 +37,21 @@ export const propMaterial = new THREE.ShaderMaterial({
       ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: LOGDEPTH_FRAG_PARS + SKY_GLSL + ATMOS_GLSL + /* glsl */`
+  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + CLOUD_GLSL + SHADOW_GLSL + /* glsl */`
     uniform vec3 uRock, uGlowCol, uEye;
+    uniform float uReflectPass;
     varying float vGlow;
     varying vec3  vN;
     varying vec3  vWorld;
 
     void main(){
+      if (uReflectPass > 0.5 && vWorld.y < -0.3) discard;   // underwater parts stay out of the mirror
       vec3 N = normalize(vN);
       vec3 V = normalize(uEye - vWorld);
       if (dot(N, V) < 0.0) N = -N;          // keep lighting sane on either face
 
-      float diff = max(dot(N, uSunDir), 0.0);
+      float diff = max(dot(N, uSunDir), 0.0) * (1.0 - 0.8 * cloudShadow(vWorld, uEye));
+      if (diff > 0.0) diff *= 1.0 - sunShadow(vWorld + N * 1.5);
       float sky  = 0.5 + 0.5 * N.y;
 
       vec3 col = uRock * (0.14 + 0.28 * sky);

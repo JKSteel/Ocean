@@ -14,6 +14,7 @@ import { terrainMaterial } from '../terrain/material.js';
 import { buildIsland } from '../terrain/island.js';
 import { mulberry32 } from './builder.js';
 import { addShoreSource, markShoreDirty } from '../../shore.js';
+import { castsSunShadow } from '../../sunshadow.js';
 
 const CELL = 7000;
 const RANGE = 3;
@@ -143,6 +144,7 @@ function spawn(id, s, p) {
   mesh.rotation.y = p.yaw;
   mesh.userData.ph = (p.seed % 1000) / 1000 * Math.PI * 2;
   mesh.frustumCulled = true;
+  castsSunShadow(mesh);
   scene.add(mesh);
   live.set(id, { mesh, g, p });
 }

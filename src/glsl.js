@@ -41,6 +41,17 @@ export const NOISE_GLSL = /* glsl */`
     return v;
   }
 
+  float fbm3(vec2 p){
+    float v = 0.0, a = 0.5, per = ${NOISE_PERIOD.toFixed(1)};
+    for (int i = 0; i < 3; i++){
+      v += a * vnoise(p, per);
+      p = p * 2.0 + vec2(17.0, 31.0);
+      per *= 2.0;
+      a *= 0.5;
+    }
+    return v / 0.875;          // same range as fbm()
+  }
+
   // Value noise and fbm with analytic derivatives: returns (value, d/dx, d/dy).
   // One evaluation instead of three finite-difference taps, and exact, so the
   // ripple normals don't alias. fp is the pixel footprint in noise units:
@@ -122,5 +133,64 @@ export const ATMOS_GLSL = /* glsl */`
   vec3 atmosphere(vec3 col, vec3 wp, vec3 eye, float punch){
     float f = hazeAmount(wp, eye) * (1.0 - punch);
     return mix(col, hazeColor(wp, eye), f);
+  }
+`;
+
+// ── clouds ────────────────────────────────────────────────────────
+// One cloud deck at CLOUD_H metres, anchored to the world, shared by the
+// sky (looking up at it) and every surface (its shadow, found by following
+// the sun up to the deck). Needs NOISE_GLSL. uCloudOrigin is the eye's
+// position on the deck plus wind drift, wrapped on the CPU (sky.js) —
+// the field is periodic in 512, so the wrap is seamless.
+export const CLOUD_H = 2000;
+export const CLOUD_SCALE = 1.0 / CLOUD_H;   // ~2 km clouds
+export const CLOUD_PERIOD = 512;
+export const CLOUD_GLSL = /* glsl */`
+  uniform float uCloudCover;
+  uniform vec2  uCloudOrigin;
+  const float CLOUD_H = ${CLOUD_H.toFixed(1)};
+  const float CLOUD_SCALE = ${CLOUD_SCALE.toExponential(6)};
+
+  float cloudField(vec2 p){
+    vec2 q = p + vec2(fbm(p * 0.5), fbm(p * 0.5 + 5.0)) * 1.4;
+    return fbm(q);
+  }
+  // cheaper, for shadows: same shapes, fewer octaves
+  float cloudFieldLite(vec2 p){
+    vec2 q = p + vec2(fbm3(p * 0.5), fbm3(p * 0.5 + 5.0)) * 1.4;
+    return fbm3(q);
+  }
+  // cloud-deck coordinate straight up a given direction from the eye
+  vec2 cloudCoordDir(vec3 dir){
+    return dir.xz / (dir.y + 0.06) * (CLOUD_H * CLOUD_SCALE) + uCloudOrigin;
+  }
+  // 0 = in sun, 1 = under thick cloud
+  float cloudShadow(vec3 wp, vec3 eye){
+    float k = (CLOUD_H - wp.y) / max(uSunDir.y, 0.08);
+    vec2 hit = wp.xz + uSunDir.xz * k;
+    vec2 cp = (hit - eye.xz) * CLOUD_SCALE + uCloudOrigin;
+    return smoothstep(uCloudCover, uCloudCover + 0.18, cloudFieldLite(cp));
+  }
+`;
+
+// ── sun shadow map ────────────────────────────────────────────────
+// Sampled by anything that receives structure shadows (see sunshadow.js).
+// wp should be nudged along the surface normal by the caller (normal
+// offset), which beats a depth bias at keeping acne off sun-facing walls.
+export const SHADOW_GLSL = /* glsl */`
+  uniform sampler2D uSunShadow;
+  uniform mat4  uSunShadowMat;
+  uniform float uSunShadowOn;
+  float sunShadow(vec3 wp){
+    if (uSunShadowOn < 0.5) return 0.0;
+    vec3 p = (uSunShadowMat * vec4(wp, 1.0)).xyz;
+    if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 0.0;
+    float edge = smoothstep(0.0, 0.08, min(min(p.x, p.y), min(1.0 - p.x, 1.0 - p.y)));
+    const float T = 1.0 / 2048.0;
+    float s = 0.0;
+    for (int i = -1; i <= 1; i++)
+      for (int j = -1; j <= 1; j++)
+        s += step(texture2D(uSunShadow, p.xy + vec2(float(i), float(j)) * T).r + 0.00015, p.z);
+    return s / 9.0 * edge;
   }
 `;

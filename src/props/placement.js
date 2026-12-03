@@ -7,6 +7,7 @@ import { hash2i, propMaterial, propUniforms } from './builder.js';
 import { PROPS } from './islands.js';
 import { addShoreSource, markShoreDirty } from '../shore.js';
 import { terrainUniforms } from './terrain/material.js';
+import { castsSunShadow } from '../sunshadow.js';
 import { wind } from '../wind.js';
 
 function pickTable(props) {
@@ -20,6 +21,7 @@ function makePool(n, mat, geo) {
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(geo, mat);
     m.visible = false;
+    castsSunShadow(m);
     scene.add(m);
     pool.push(m);
   }

@@ -8,10 +8,10 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 - [x] **Beach islands around sites.** Procedural islands (beach, cliffs, plateau, hill, palms, bushes swaying in the wind) — 1–3 around every megastructure site, and smaller ones in the near scatter. Known nit: a zig-zag of sand and grass faces where beach meets cliff.
 - [~] **Close-range wall detail.** Partly: the stone shader now cuts 1.6 m plates with varied stone and a lit top edge / shaded bottom edge, so walls read as relief up close. Geometry panels still stop at ~5 m; an extra near-range greeble pass is still an option.
 - [x] **More archetypes.** Causeway of arches you can sail under, a half-drowned dome ringed by watchtowers, a snapped tower with its top lying in the sea. The shard now has lit eaves, stalactites, several rings and a beam of light down to the water. Footprints handle tilted pieces.
-- [ ] **Shadows.** Nothing casts a shadow: structures don't shade the water or the boat. One shadow map aimed at the nearest structure would add a lot.
-- [ ] **Structures reflected in the water.** The sea only reflects the sky. A planar or screen-space reflection for the nearest structure would help.
+- [x] **Shadows.** `sunshadow.js`: a 2.4 km sun shadow map around the boat; structures, islands and rocks cast onto the sea and each other. (The boat keeps its analytic shadow.)
+- [x] **Structures reflected in the water.** `reflection.js`: half-res mirrored render of structures and islands, rippled by the waves, blended over the sky reflection.
 - [ ] **Real shallows.** Shelves are colour and foam only. Add seabed geometry or caustics, and have waves shrink and break over the shelf.
-- [ ] **Clouds with depth.** Clouds are a flat layer. Towering cumulus on the horizon, and cloud shadows drifting over the sea.
+- [~] **Clouds with depth.** The cloud deck is now anchored to the world (it parallaxes as you sail) and casts drifting shadows on everything. Still a flat layer: towering cumulus on the horizon would add more.
 - [ ] **Full day/night cycle.** The sun slider already blends midday and golden hour. Extend it with night: stars, the planet's night side, glyphs as the main light.
 - [ ] **Ocean detail.** Move from 6 hand-picked waves to a proper spectrum (more waves, or FFT). The CPU only needs the big waves for buoyancy.
 - [x] Small things: light through the sail, a shadow under the boat (hull and sail, projected along the sun).

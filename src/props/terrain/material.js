@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { PAL } from '../../config.js';
 import { skyUniforms } from '../../sky.js';
 import {
-  SKY_GLSL, ATMOS_GLSL,
+  NOISE_GLSL, SKY_GLSL, ATMOS_GLSL, CLOUD_GLSL, SHADOW_GLSL,
   LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG,
 } from '../../glsl.js';
 
@@ -44,10 +44,12 @@ export const terrainMaterial = new THREE.ShaderMaterial({
       ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: LOGDEPTH_FRAG_PARS + SKY_GLSL + ATMOS_GLSL + /* glsl */`
+  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + CLOUD_GLSL + SHADOW_GLSL + /* glsl */`
     uniform vec3 uEye, uGround;
+    uniform float uReflectPass;
     varying vec3 vCol, vN, vWorld;
     void main(){
+      if (uReflectPass > 0.5 && vWorld.y < -0.3) discard;   // underwater parts stay out of the mirror
       vec3 N = normalize(vN);
       vec3 V = normalize(uEye - vWorld);
       if (dot(N, V) < 0.0) N = -N;
@@ -55,7 +57,8 @@ export const terrainMaterial = new THREE.ShaderMaterial({
       // wet where the swell washes up
       base *= mix(0.62, 1.0, smoothstep(0.1, 1.4, vWorld.y));
 
-      float sunD = max(dot(N, uSunDir), 0.0);
+      float sunD = max(dot(N, uSunDir), 0.0) * (1.0 - 0.8 * cloudShadow(vWorld, uEye));
+      if (sunD > 0.0) sunD *= 1.0 - sunShadow(vWorld + N * 1.5);
       float sky = 0.5 + 0.5 * N.y;
       vec3 skyAmb = mix(uHorizon, uZenith, 0.5) * 1.1;
       vec3 light = uSunColor * sunD * 1.1 + skyAmb * (0.25 + 0.6 * sky) + uGround * (1.0 - sky) * 0.6;

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { PAL } from '../../config.js';
 import { skyUniforms } from '../../sky.js';
 import {
-  NOISE_GLSL, SKY_GLSL, ATMOS_GLSL,
+  NOISE_GLSL, SKY_GLSL, ATMOS_GLSL, CLOUD_GLSL, SHADOW_GLSL,
   LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG,
 } from '../../glsl.js';
 
@@ -39,9 +39,9 @@ export const megaMaterial = new THREE.ShaderMaterial({
       ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + /* glsl */`
+  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + CLOUD_GLSL + SHADOW_GLSL + /* glsl */`
     uniform vec3  uEye, uStone, uMoss, uAlgae, uGlowCol, uGround;
-    uniform float uTime;
+    uniform float uTime, uReflectPass;
     varying float vAo, vGlow, vTint, vGlyph;
     varying vec3  vN, vLN, vLocal, vWorld;
 
@@ -87,6 +87,7 @@ export const megaMaterial = new THREE.ShaderMaterial({
     }
 
     void main(){
+      if (uReflectPass > 0.5 && vWorld.y < -0.3) discard;   // underwater parts stay out of the mirror
       vec3 N = normalize(vN);
       vec3 V = normalize(uEye - vWorld);
       if (dot(N, V) < 0.0) N = -N;
@@ -123,7 +124,8 @@ export const megaMaterial = new THREE.ShaderMaterial({
       base *= mix(detail, 1.0, smoothstep(0.5, 2.0, ffp));
 
       // ── light ──
-      float sunD = max(dot(N, uSunDir), 0.0);
+      float sunD = max(dot(N, uSunDir), 0.0) * (1.0 - 0.8 * cloudShadow(vWorld, uEye));
+      if (sunD > 0.0) sunD *= 1.0 - sunShadow(vWorld + N * 2.0);
       float sky  = 0.5 + 0.5 * N.y;
       // Sky light: the whole dome, not just the zenith colour — at midday
       // that's most of what lights a face turned away from the sun.

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PAL } from './config.js';
 import { scene } from './core.js';
-import { NOISE_GLSL, SKY_GLSL, ATMOS_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
+import { NOISE_GLSL, SKY_GLSL, ATMOS_GLSL, CLOUD_GLSL, SHADOW_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 import { skyUniforms } from './sky.js';
 import { NW, STEEPNESS, waveUniform, wavePhase, sea } from './waves.js';
 
@@ -73,6 +73,9 @@ export const oceanUniforms = Object.assign({
   // the boat's shadow, projected by boat/shadow.js
   uShTri:      { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
   uShHull:     { value: new THREE.Vector4(0, 0, 0, 0) },
+  // planar reflection, rendered by reflection.js
+  uRefl:       { value: null },
+  uReflMat:    { value: new THREE.Matrix4() },
 }, skyUniforms);
 
 // Noise scales and drifts — the CPU needs them to compute the centres.
@@ -144,7 +147,7 @@ const oceanMat = new THREE.ShaderMaterial({
       ${LOGDEPTH_VERT}
     }
   `,
-  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + /* glsl */`
+  fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + CLOUD_GLSL + SHADOW_GLSL + /* glsl */`
     uniform float uTime, uAmpScale, uSteep;
     uniform vec4  uWaveA[NW];
     uniform float uPhase[NW];
@@ -159,6 +162,8 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform vec3  uShelf, uSand;
     uniform float uDebug;
     uniform vec2  uShTri[3];
+    uniform sampler2D uRefl;
+    uniform mat4  uReflMat;
     uniform vec4  uShHull;
 
     // signed distance to a triangle (negative inside)
@@ -266,6 +271,10 @@ const oceanMat = new THREE.ShaderMaterial({
       vec3 R = reflect(-V, N);
       R.y = abs(R.y) * 0.92 + 0.015;
       vec3 sky = skyColor(normalize(R));
+      // structures mirrored in the water, rippled by the surface normal
+      vec4 rc = uReflMat * vec4(vWorld, 1.0);
+      vec4 refl = texture2D(uRefl, rc.xy / rc.w + N.xz * 0.05);
+      sky = mix(sky, refl.rgb, refl.a * 0.9);
 
       // Body colour: crests catch light, troughs go deep.
       float lift = clamp(vHeight / (uAmpScale * 1.7) * 0.5 + 0.5, 0.0, 1.0);
@@ -280,6 +289,13 @@ const oceanMat = new THREE.ShaderMaterial({
       // the boat's shadow: no glints, a darker body
       float bsh = boatShadow(vWorld.xz);
       water *= 1.0 - 0.45 * bsh;
+      // drifting cloud shadow: no sun on the water there
+      float csh = cloudShadow(vWorld, uEye) * (1.0 - smoothstep(6000.0, 14000.0, vDist));
+      water *= 1.0 - 0.38 * csh;
+      // structures' shadows on the water
+      float ssh = sunShadow(vWorld + vec3(0.0, 0.5, 0.0));
+      water *= 1.0 - 0.38 * ssh;
+      bsh = max(bsh, max(csh * 0.85, ssh * 0.9));
 
       // Sun bleeding through the back of a wave.
       float through = pow(max(dot(V, -uSunDir), 0.0), 3.0);

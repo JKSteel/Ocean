@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { renderer, camera } from './core.js';
-import { sun, updateSunDir, placeLights, skyMat, skyDome } from './sky.js';
+import { sun, updateSunDir, placeLights, skyMat, skyDome, updateClouds } from './sky.js';
 import { ocean, oceanUniforms, NOISE_FIELDS } from './ocean.js';
 import { noiseCentre } from './noise.js';
 import { updateWavePhases } from './waves.js';
@@ -18,6 +18,8 @@ import { collideBoat } from './collision.js';
 import { emitSpray } from './particles.js';
 import { oceanHeightAt } from './waves.js';
 import { updateShore } from './shore.js';
+import { updateSunShadow } from './sunshadow.js';
+import { updateReflection, resizeReflection } from './reflection.js';
 import { updateParticles, onParticlesResize } from './particles.js';
 import { refreshIslands, updateProps, nearProps } from './props/placement.js';
 import { refreshSites, updateSites, addFixedSite, siteStats, siteParts } from './props/mega/sites.js';
@@ -79,6 +81,7 @@ function animate() {
     noiseCentre(oceanUniforms[f.uniform].value, camera.position.x, camera.position.z, f.scale, f.vx, f.vz, t);
   }
   skyMat.uniforms.uTime.value = t;
+  updateClouds(dt, camera.position, skyMat.uniforms.uWind.value);
   gradePass.uniforms.uTime.value = t;
 
   ocean.position.set(B.x, 0, B.z);
@@ -99,6 +102,7 @@ function animate() {
 
   updateWake(dt);
   updateShore(B.x, B.z);
+  updateSunShadow(B.x, B.z);
   updateParticles(dt, t, seat);
   updateBirds(t, dt, B.x, B.z);
 
@@ -112,6 +116,7 @@ function animate() {
   updateSites(t, dt, camera.position);
 
   updateUI(dt, info);
+  updateReflection();
   composer.render();
 }
 
@@ -121,6 +126,7 @@ function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   resizePost(window.innerWidth, window.innerHeight);
   onParticlesResize();
+  resizeReflection();
 }
 addEventListener('resize', resize);
 onResolutionChange(resize);      // adaptive resolution changed the pixel ratio
