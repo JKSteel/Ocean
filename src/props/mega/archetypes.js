@@ -10,7 +10,7 @@ import { MegaBuilder, mulberry32, greeble, boxFaces, FACE, WATERLINE_PROUD } fro
 const GREEBLE = { minLeaf: 7, glyphP: 0.045, glowP: 0.02, ribP: 0.12, stackP: 0.3, level: 0, waterY: -4 };
 const BASE = -30;                     // foundations go this far under the water
 
-class Ctx {
+export class Ctx {
   constructor(seed) {
     this.rng = mulberry32(seed);
     this.hi = new MegaBuilder();      // full detail

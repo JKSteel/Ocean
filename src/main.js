@@ -19,8 +19,8 @@ import { emitSpray } from './particles.js';
 import { oceanHeightAt } from './waves.js';
 import { updateShore } from './shore.js';
 import { updateParticles, onParticlesResize } from './particles.js';
-import { refreshIslands, updateProps } from './props/placement.js';
-import { refreshSites, updateSites, addFixedSite, siteStats } from './props/mega/sites.js';
+import { refreshIslands, updateProps, nearProps } from './props/placement.js';
+import { refreshSites, updateSites, addFixedSite, siteStats, siteParts } from './props/mega/sites.js';
 import { updateBirds } from './birds.js';
 import { composer, gradePass, resizePost } from './post.js';
 import { updateCamera, cam } from './camera-rig.js';
@@ -139,7 +139,7 @@ refreshSites(0, 0);
 
 // Handle for debugging and automated checks from the console (?debug only).
 if (DEBUG) {
-  window.__ocean = { B, wind, localWind, camera, cam, siteStats, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
+  window.__ocean = { B, wind, localWind, camera, cam, siteStats, siteParts, nearProps, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
   setDebugStats(() => {
     const s = siteStats();
     return `${renderer.info.render.triangles.toLocaleString()} tris  ${renderer.info.render.calls} draws

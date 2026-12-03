@@ -4,8 +4,8 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 
 ## World and look
 
-- [ ] **Upgrade the near props.** Rocks and small ruins (`src/props/islands.js`) are still the original low-poly shapes and look plain next to the megastructures. Rebuild the ruins with the mega builder at small scale, and give the rocks a proper rock shader.
-- [ ] **Beach islands around sites.** The reference has sand, cliffs and vegetation next to the structures. Islands with beaches would give the eye a step between the boat and a 500 m tower.
+- [x] **Upgrade the near props.** Rocks are welded, noise-shaped and banded (`terrain/island.js`); the arch is rock; the ruins are rebuilt with the mega builder at sailing scale (`props/ruins.js`) — a ring gate you can sail through, monoliths, obelisk, colonnade, ziggurat.
+- [x] **Beach islands around sites.** Procedural islands (beach, cliffs, plateau, hill, palms, bushes swaying in the wind) — 1–3 around every megastructure site, and smaller ones in the near scatter. Known nit: a zig-zag of sand and grass faces where beach meets cliff.
 - [ ] **Close-range wall detail.** Geometry panels bottom out at about 5–7 m, so up close the walls rely on shader seams. Options: an extra greeble level for faces within ~300 m, or normal-mapped panel detail.
 - [ ] **More archetypes.** Arches and bridges to sail under, sunken domes, half-collapsed towers. The floating shard looks chunky and needs another pass.
 - [ ] **Shadows.** Nothing casts a shadow: structures don't shade the water or the boat. One shadow map aimed at the nearest structure would add a lot.

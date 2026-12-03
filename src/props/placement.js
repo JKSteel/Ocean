@@ -6,6 +6,8 @@ import { scene } from '../core.js';
 import { hash2i, propMaterial, propUniforms } from './builder.js';
 import { PROPS } from './islands.js';
 import { addShoreSource, markShoreDirty } from '../shore.js';
+import { terrainUniforms } from './terrain/material.js';
+import { wind } from '../wind.js';
 
 function pickTable(props) {
   const t = [];
@@ -66,6 +68,7 @@ function placeProps(cfg, px, pz) {
     const s = p.min + hash2i(f.gx, f.gz, cfg.salt + 4) * (p.max - p.min);
 
     m.geometry = p.geo;
+    m.material = p.mat || propMaterial;
     m.userData.prop = p;
     m.userData.ph = hash2i(f.gx, f.gz, cfg.salt + 5) * 6.283;
     m.position.set(f.x, 0, f.z);
@@ -79,11 +82,12 @@ function placeProps(cfg, px, pz) {
       const kx = m.scale.x, kz = m.scale.z;
       for (const k of p.col) {
         const lx = k.x * kx, lz = k.z * kz;
+        const hx = k.hx * kx, hz = k.hz * kz;
         cfg.shapes.push({
           x: f.x + lx * c + lz * sn, z: f.z - lx * sn + lz * c,
-          hx: k.hx * kx, hz: k.hz * kz, yaw: m.rotation.y,
-          round: k.round * Math.min(kx, kz), top: (p.top || 2) * m.scale.y,
-          margin: s * 1.6 + 8,
+          hx, hz, yaw: m.rotation.y + (k.yaw || 0),
+          round: (k.round || 0) * Math.min(kx, kz), top: (k.top ?? p.top ?? 2) * m.scale.y,
+          margin: Math.max(hx, hz) * 1.6 + 10,
         });
       }
     }
@@ -93,14 +97,29 @@ function placeProps(cfg, px, pz) {
 
 export function refreshIslands(px, pz) { placeProps(ISLAND_CFG, px, pz); }
 
+// Debug: what's placed nearby — catalogue index, position, scale.
+export function nearProps() {
+  return ISLAND_CFG.pool.filter((m) => m.visible).map((m) => ({
+    i: ISLAND_CFG.props.indexOf(m.userData.prop), x: Math.round(m.position.x), z: Math.round(m.position.z), s: +m.scale.y.toFixed(2),
+  }));
+}
+
 // drifting props hover and turn very slowly
 export function updateProps(t, dt, eye) {
   propUniforms.uEye.value.copy(eye);
+  terrainUniforms.uEye.value.copy(eye);
+  terrainUniforms.uTime.value = t;
+  terrainUniforms.uWind.value.copy(wind.vec);
   for (const pool of [ISLAND_CFG.pool]) {
     for (const m of pool) {
       if (!m.visible) continue;
       const p = m.userData.prop;
-      if (!p || !p.float) continue;
+      if (!p) continue;
+      if (p.lo) {
+        const geo = Math.hypot(m.position.x - eye.x, m.position.z - eye.z) < p.lodDist ? p.geo : p.lo;
+        if (m.geometry !== geo) m.geometry = geo;
+      }
+      if (!p.float) continue;
       m.position.y = Math.sin(t * 0.28 + m.userData.ph) * (p.bob || 0.022) * m.scale.y;
       m.rotation.y += dt * (p.spin === undefined ? 0.014 : p.spin);
     }

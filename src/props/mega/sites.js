@@ -10,6 +10,9 @@ import { scene } from '../../core.js';
 import { hash2i } from '../builder.js';
 import { ARCHETYPES } from './archetypes.js';
 import { megaMaterial, megaUniforms } from './material.js';
+import { terrainMaterial } from '../terrain/material.js';
+import { buildIsland } from '../terrain/island.js';
+import { mulberry32 } from './builder.js';
 import { addShoreSource, markShoreDirty } from '../../shore.js';
 
 const CELL = 7000;
@@ -36,8 +39,29 @@ function layoutSite(key, x, z, seed, heroType) {
       dx: Math.cos(a) * d, dz: Math.sin(a) * d, yaw: r(50 + i) * Math.PI * 2,
     });
   }
+  // One to three islands: the beaches and palms that give the eye a step
+  // between the boat and the giant. Kept clear of everything else.
+  const nIsl = 1 + Math.floor(r(60) * 3);
+  for (let i = 0; i < nIsl; i++) {
+    let a = r(70 + i) * Math.PI * 2;
+    const d = 900 + r(80 + i) * 900;
+    for (let tries = 0; tries < 8; tries++) {
+      const ok = parts.every((q) => Math.hypot(Math.cos(a) * d - q.dx, Math.sin(a) * d - q.dz) > 650);
+      if (ok) break;
+      a += 0.8;
+    }
+    parts.push({ type: 'island', seed: seed * 7 + 20 + i, scale: 1,
+      dx: Math.cos(a) * d, dz: Math.sin(a) * d, yaw: r(90 + i) * Math.PI * 2 });
+  }
   return { key, x, z, parts };
 }
+
+// Island parts: size from their own seed. Generated in metres, like the rest.
+function siteIsland(seed) {
+  const rng = mulberry32(seed);
+  return buildIsland(seed, 90 + rng() * 150, 14 + rng() * 34);
+}
+const PART_BUILDERS = Object.assign({ island: siteIsland }, ARCHETYPES);
 
 const fixedSites = [];
 export function addFixedSite(x, z, seed, heroType) {
@@ -71,7 +95,7 @@ function getPart(p) {
   const k = partKey(p);
   let g = cache.get(k);
   if (g) { cache.delete(k); cache.set(k, g); return g; }      // LRU touch
-  g = ARCHETYPES[p.type](p.seed, p.scale);
+  g = PART_BUILDERS[p.type](p.seed, p.scale);
   cache.set(k, g);
   return g;
 }
@@ -114,7 +138,7 @@ export function refreshSites(px, pz) {
 
 function spawn(id, s, p) {
   const g = getPart(p);
-  const mesh = new THREE.Mesh(g.lo, megaMaterial);
+  const mesh = new THREE.Mesh(g.lo, g.terrain ? terrainMaterial : megaMaterial);
   mesh.position.set(s.x + p.dx, 0, s.z + p.dz);
   mesh.rotation.y = p.yaw;
   mesh.userData.ph = (p.seed % 1000) / 1000 * Math.PI * 2;
@@ -140,13 +164,13 @@ function rebuildColliders() {
       colliders.push({
         x: m.position.x + k.x * c + k.z * sn,
         z: m.position.z - k.x * sn + k.z * c,
-        hx: k.hx, hz: k.hz, yaw: m.rotation.y + k.yaw, round: 0, top: k.top,
+        hx: k.hx, hz: k.hz, yaw: m.rotation.y + k.yaw, round: k.round || 0, top: k.top,
       });
     }
   }
   shoreShapes.length = 0;
   for (const c of colliders) {
-    shoreShapes.push({ x: c.x, z: c.z, hx: c.hx, hz: c.hz, yaw: c.yaw, round: 6,
+    shoreShapes.push({ x: c.x, z: c.z, hx: c.hx, hz: c.hz, yaw: c.yaw, round: Math.max(6, c.round),
       margin: 140 + Math.min(c.hx, c.hz) * 0.8 });
   }
   markShoreDirty();
@@ -173,6 +197,11 @@ export function updateSites(t, dt, eye) {
       m.rotation.y += dt * 0.004;
     }
   }
+}
+
+// Debug: what's live and where.
+export function siteParts() {
+  return [...live.values()].map((L) => ({ type: L.p.type, x: Math.round(L.mesh.position.x), z: Math.round(L.mesh.position.z) }));
 }
 
 // Debug/inspection: triangle counts of what is live.
