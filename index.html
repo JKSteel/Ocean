@@ -11,8 +11,10 @@
 <div id="ui">
   <div id="veil"></div>
   <div id="title">Ocean</div>
-  <div id="hints">steer &nbsp;&larr;&rarr;&nbsp; &nbsp;·&nbsp; trim sail &nbsp;&uarr;&darr;&nbsp; &nbsp;·&nbsp; drag to look &nbsp;·&nbsp; H for settings</div>
+  <div id="hints">steer &nbsp;&larr;&rarr;&nbsp; &nbsp;·&nbsp; trim sail &nbsp;&uarr;&darr;&nbsp; &nbsp;·&nbsp; drag to look &nbsp;·&nbsp; M chart &nbsp;·&nbsp; H settings</div>
   <div id="note"></div>
+  <div id="discover"><div class="kicker">discovered</div><div class="name"></div></div>
+  <canvas id="chart"></canvas>
 
   <div id="panel">
     <h2>Settings</h2>
@@ -40,6 +42,10 @@
     <!-- sail tick -->
     <line id="sailtick" x1="0" y1="2" x2="0" y2="-12"
           stroke="var(--ink)" stroke-width="1.6" opacity="0.85" stroke-linecap="round"/>
+    <!-- the nearest place not yet found: a small diamond on the ring -->
+    <g id="lead" opacity="0">
+      <path d="M0,-41 L2.6,-37.5 L0,-34 L-2.6,-37.5 Z" fill="#74e4ff"/>
+    </g>
     <!-- wind arrow: sits where the wind comes from, points at the boat -->
     <g id="windarrow" opacity="0.9">
       <path d="M0,-33 L4.6,-43.5 L0,-40.6 L-4.6,-43.5 Z" fill="var(--ink)"/>

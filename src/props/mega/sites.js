@@ -69,23 +69,31 @@ export function addFixedSite(x, z, seed, heroType) {
   fixedSites.push(layoutSite(`fixed:${seed}`, x, z, seed, heroType));
 }
 
-function sitesNear(px, pz) {
+function sitesNear(px, pz, range = RANGE, vis = VIS) {
   const cx = Math.round(px / CELL), cz = Math.round(pz / CELL);
   const out = [];
-  for (let i = -RANGE; i <= RANGE; i++) {
-    for (let j = -RANGE; j <= RANGE; j++) {
+  for (let i = -range; i <= range; i++) {
+    for (let j = -range; j <= range; j++) {
       const gx = cx + i, gz = cz + j;
       if (gx === 0 && gz === 0) continue;   // the start cell is authored
       if (hash2i(gx, gz, 301) > CHANCE) continue;
       const x = (gx + (hash2i(gx, gz, 302) - 0.5) * 0.6) * CELL;
       const z = (gz + (hash2i(gx, gz, 303) - 0.5) * 0.6) * CELL;
-      if (Math.hypot(x - px, z - pz) > VIS) continue;
+      if (Math.hypot(x - px, z - pz) > vis) continue;
       const seed = (Math.floor(hash2i(gx, gz, 304) * 1e9) ^ (gx * 73856093) ^ (gz * 19349663)) >>> 0;
       out.push(layoutSite(`${gx},${gz}`, x, z, seed));
     }
   }
-  for (const s of fixedSites) if (Math.hypot(s.x - px, s.z - pz) <= VIS) out.push(s);
+  for (const s of fixedSites) if (Math.hypot(s.x - px, s.z - pz) <= vis) out.push(s);
   return out;
+}
+
+// Sites within a radius, as layouts only (no geometry): for the chart and
+// discovery. { key, x, z, hero, seed }
+export function siteDirectory(px, pz, radius) {
+  return sitesNear(px, pz, Math.ceil(radius / CELL) + 1, radius).map((s) => ({
+    key: s.key, x: s.x, z: s.z, hero: s.parts[0].type, seed: s.parts[0].seed,
+  }));
 }
 
 // ── geometry cache ────────────────────────────────────────────────

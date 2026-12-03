@@ -8,6 +8,7 @@ import { updateSunDir, placeLights, sun } from './sky.js';
 import { applyPalette, veilColour, nightFactor } from './palette.js';
 import { bloom } from './post.js';
 import { localWind } from './windshadow.js';
+import { lead } from './discovery.js';
 import { B, NO_GO } from './boat/physics.js';
 
 // ── notes ─────────────────────────────────────────────────────────
@@ -133,6 +134,7 @@ const elSailTick = document.getElementById('sailtick');
 const elSpeedArc = document.getElementById('speedarc');
 const elNoGo = document.getElementById('nogo');
 const elKnots = document.getElementById('knots');
+const elLead = document.getElementById('lead');
 {
   // static no-go wedge, ±NO_GO around the bow
   const a0 = -NO_GO - Math.PI / 2, a1 = NO_GO - Math.PI / 2;
@@ -171,6 +173,18 @@ export function updateUI(dt, info) {
   elSailTick.setAttribute('opacity', (0.9 - B.luff * 0.55).toFixed(2));
 
   elKnots.textContent = (Math.max(0, B.speed) * 1.94384).toFixed(1);
+
+  // the nearest unfound place, relative to the bow (clockwise = starboard)
+  if (lead.bearing === null) elLead.setAttribute('opacity', '0');
+  else {
+    const dx = Math.sin(lead.bearing), dz = Math.cos(lead.bearing);
+    const fx = Math.sin(B.heading), fz = Math.cos(B.heading);
+    const rx = -Math.cos(B.heading), rz = Math.sin(B.heading);
+    const rel = Math.atan2(rx * dx + rz * dz, fx * dx + fz * dz);
+    elLead.setAttribute('transform', `rotate(${THREE.MathUtils.radToDeg(rel).toFixed(1)})`);
+    // brighter as it gets closer
+    elLead.setAttribute('opacity', (0.35 + 0.5 * THREE.MathUtils.clamp(1 - lead.dist / 16000, 0, 1)).toFixed(2));
+  }
 
   // speed arc sweeps clockwise from the bow
   const frac = THREE.MathUtils.clamp(B.speed / 7, 0, 1);

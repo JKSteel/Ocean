@@ -19,6 +19,7 @@ import { emitSpray } from './particles.js';
 import { oceanHeightAt } from './waves.js';
 import { updateShore } from './shore.js';
 import { updateSunShadow } from './sunshadow.js';
+import { updateDiscovery, discoveryLog, resetDiscoveries } from './discovery.js';
 import { updateReflection, resizeReflection } from './reflection.js';
 import { updateParticles, onParticlesResize } from './particles.js';
 import { refreshIslands, updateProps, nearProps } from './props/placement.js';
@@ -121,6 +122,7 @@ function animate() {
   updateProps(t, dt, camera.position);
   updateSites(t, dt, camera.position);
 
+  updateDiscovery(dt, B.x, B.z, B.heading);
   updateUI(dt, info);
   updateReflection();
   composer.render();
@@ -151,7 +153,7 @@ refreshSites(0, 0);
 
 // Handle for debugging and automated checks from the console (?debug only).
 if (DEBUG) {
-  window.__ocean = { B, wind, localWind, camera, cam, siteStats, siteParts, nearProps, addFixedSite, refreshSites, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
+  window.__ocean = { B, wind, localWind, camera, cam, siteStats, siteParts, nearProps, addFixedSite, refreshSites, discoveryLog, resetDiscoveries, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
   setDebugStats(() => {
     const s = siteStats();
     return `${renderer.info.render.triangles.toLocaleString()} tris  ${renderer.info.render.calls} draws

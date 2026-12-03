@@ -20,7 +20,7 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 
 - [x] **Buoyancy.** Heave, pitch and roll are now springs with damping (`seatBoat`), so the hull lags, overshoots and rocks. The bow lifts a little with speed.
 - [x] **Wind shadow.** `windshadow.js`: a lee about 7× an obstacle's height downwind, where the wind drops to ~15% and swirls. The rose arrow dims and a note says "in the lee".
-- [ ] **A reason to sail somewhere.** A discovery log of sites, a simple chart, landmarks to find.
+- [x] **A reason to sail somewhere.** Every site has a generated name; sail within ~1.3 km to discover it (title card, saved in localStorage). M opens a chart: places found, "?" for unfound ones within 16 km, your track. A diamond on the wind rose points at the nearest unfound place.
 
 ## Tech
 

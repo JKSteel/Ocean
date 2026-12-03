@@ -138,3 +138,38 @@ canvas { display: block; }
   text-transform: uppercase;
   opacity: 0; transition: opacity 0.9s ease;
 }
+
+/* --- discovery title card --- */
+#discover {
+  position: absolute; left: 0; right: 0; top: 30%;
+  text-align: center; opacity: 0; pointer-events: none;
+  text-shadow: 0 2px 24px rgba(0,0,0,0.5);
+}
+#discover .kicker {
+  font-size: 11px; letter-spacing: 0.5em; text-indent: 0.5em;
+  text-transform: uppercase; opacity: 0.7; margin-bottom: 10px;
+}
+#discover .name {
+  font-size: clamp(18px, 3.2vw, 36px); font-weight: 300;
+  letter-spacing: 0.32em; text-indent: 0.32em; text-transform: uppercase;
+}
+#discover.show { animation: discoverIn 7s ease-out forwards; }
+@keyframes discoverIn {
+  0% { opacity: 0; transform: translateY(8px); }
+  15% { opacity: 1; transform: translateY(0); }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* --- chart --- */
+#chart {
+  position: absolute; top: 50%; left: 50%;
+  width: min(78vh, 86vw); height: min(78vh, 86vw);
+  transform: translate(-50%, -50%) scale(0.97);
+  background: radial-gradient(circle, rgba(18, 30, 40, 0.86), rgba(10, 18, 26, 0.92));
+  border: 1px solid rgba(253, 243, 227, 0.16); border-radius: 50%;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s;
+}
+#chart.open { opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1); }
