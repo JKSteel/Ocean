@@ -49,19 +49,33 @@ export class Ctx {
       });
     }
 
-    // anything big and tall blocks the wind
-    if (!this.float && Math.max(sx, sz) > 25 && cy + sy / 2 > 30) {
-      const c = new THREE.Vector3(cx, 0, cz).applyMatrix4(this.frame);
-      this.casters.push({ x: c.x, z: c.z, r: Math.max(sx, sz) / 2, top: cy + sy / 2 });
+    if (this.float) return;
+    // World extent of the piece. Works for tilted pieces too (a fallen
+    // tower section lying in the sea): the footprint is the box's corners
+    // projected onto the water, measured along the frame's own heading.
+    const yaw = Math.atan2(this.frame.elements[8], this.frame.elements[0]);
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+    let y0 = Infinity, y1 = -Infinity, u0 = Infinity, u1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+    for (let k = 0; k < 8; k++) {
+      _corner.set(cx + (k & 1 ? 0.5 : -0.5) * sx, cy + (k & 2 ? 0.5 : -0.5) * sy, cz + (k & 4 ? 0.5 : -0.5) * sz)
+        .applyMatrix4(this.frame);
+      y0 = Math.min(y0, _corner.y); y1 = Math.max(y1, _corner.y);
+      // into the yaw-aligned frame (inverse of Object3D.rotation.y)
+      const u = _corner.x * cyw - _corner.z * syw, w = _corner.x * syw + _corner.z * cyw;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w);
     }
+    const uc = (u0 + u1) / 2, wc = (w0 + w1) / 2;
+    const wx = uc * cyw + wc * syw, wz = -uc * syw + wc * cyw;
+    const hx = (u1 - u0) / 2, hz = (w1 - w0) / 2;
+
+    // anything big and tall blocks the wind
+    if (Math.max(hx, hz) > 12 && y1 > 30) this.casters.push({ x: wx, z: wz, r: Math.max(hx, hz), top: y1 });
 
     // footprint where it meets the sea — grown by how far the greeble
     // panels can stand proud of the core, so the hull stops at the panels
-    if (!this.float && cy - sy / 2 < 0 && cy + sy / 2 > 0) {
-      const c = new THREE.Vector3(cx, 0, cz).applyMatrix4(this.frame);
-      const yaw = Math.atan2(this.frame.elements[8], this.frame.elements[0]);
+    if (y0 < 0 && y1 > 0) {
       const proud = opt.greeble === false || glow ? 0 : WATERLINE_PROUD;
-      this.colliders.push({ x: c.x, z: c.z, hx: sx / 2 + proud, hz: sz / 2 + proud, yaw, top: cy + sy / 2 });
+      this.colliders.push({ x: wx, z: wz, hx: hx + proud, hz: hz + proud, yaw, top: y1 });
     }
   }
 
@@ -94,6 +108,7 @@ export class Ctx {
 }
 
 const IDENT = new THREE.Matrix4();
+const _corner = new THREE.Vector3();
 
 // Stacked tower: segments narrowing upward, collars between, a stepped crown.
 function tower(C, x, y0, z, w, d, H, segs) {
@@ -239,23 +254,163 @@ function shard(seed, S = 1) {
   let w = C.r(200, 280) * S, d = w * C.r(0.8, 1.0);
   const tiers = C.ri(5, 7);
   let y = alt;
-  // build top-down: widest tier at the top
-  const tierY = [];
+  // build top-down: widest tier at the top, each with a lit eave beneath
+  const tierY = [], tierW = [], tierD = [];
   for (let i = 0; i < tiers; i++) {
     const h = C.r(22, 38) * S;
-    C.piece(C.r(-4, 4) * S, y - h / 2, C.r(-4, 4) * S, w, h, d, { attach: i === 0 ? -1 : FACE.PY });
+    const ox = C.r(-4, 4) * S, oz = C.r(-4, 4) * S;
+    tierW.push(w); tierD.push(d);
+    C.piece(ox, y - h / 2, oz, w, h, d, { attach: i === 0 ? -1 : FACE.PY });
+    C.piece(ox, y - h - 0.8 * S, oz, w * 0.94, 1.6 * S, d * 0.94, { glow: 1, greeble: false, attach: -1 });
     tierY.push(y);
     y -= h;
     w *= C.r(0.68, 0.8); d *= C.r(0.68, 0.8);
+  }
+  const bottom = y;
+  // stalactites: tapering stacks hanging from the lower tiers
+  for (let i = 0, n = C.ri(3, 6); i < n; i++) {
+    // hang from the underside of a tier, out past the one below it
+    const ti = C.ri(1, tiers - 2);
+    let sy = tierY[ti + 1], sw = C.r(12, 22) * S;
+    const ang = C.r(0, Math.PI * 2), rr = (tierW[ti + 1] * 0.5 + (tierW[ti] - tierW[ti + 1]) * 0.25);
+    const sx = Math.cos(ang) * rr, sz = Math.sin(ang) * rr * (tierD[ti] / tierW[ti]);
+    for (let k = 0; k < C.ri(3, 5); k++) {
+      const h = C.r(14, 28) * S;
+      C.piece(sx, sy - h / 2, sz, sw, h, sw, { attach: FACE.PY, params: { minLeaf: 3 } });
+      sy -= h; sw *= 0.7;
+    }
   }
   // small towers on the top deck
   for (let i = 0, n = C.ri(2, 4); i < n; i++) {
     const bw = C.r(18, 40) * S, bh = C.r(30, 110) * S;
     C.piece(C.r(-0.35, 0.35) * 200 * S, alt + bh / 2, C.r(-0.35, 0.35) * 180 * S, bw, bh, bw * C.r(0.7, 1.2));
   }
-  const ringR = C.r(0.75, 0.95) * 140 * S;
-  C.ring(ringR, 2.2 * S, tierY[Math.floor(tiers / 2)], C.r(-0.12, 0.12), C.r(-0.12, 0.12), 1);
+  // rings: one lit, one or two of stone, at different tilts
+  for (let i = 0, n = C.ri(2, 3); i < n; i++) {
+    const ringR = C.r(0.7, 1.05) * 150 * S;
+    C.ring(ringR, (i === 0 ? 2.2 : C.r(3, 6)) * S, tierY[Math.floor(tiers / 2)] + C.r(-30, 30) * S,
+      C.r(-0.2, 0.2), C.r(-0.2, 0.2), i === 0 ? 1 : 0);
+  }
+  // and the light that holds it up: a beam down to the sea
+  C.piece(0, bottom / 2, 0, 3 * S, bottom, 3 * S, { glow: 1, greeble: false, attach: -1 });
   return C.result({ height: alt + 100 * S, radius: 160 * S });
 }
 
-export const ARCHETYPES = { spire, gate, array, shard };
+// ── a causeway of arches, high enough to sail under ──────────────
+function causeway(seed, S = 1) {
+  const C = new Ctx(seed);
+  C.setFrame(IDENT);
+  const n = C.ri(4, 7);
+  const span = C.r(95, 140) * S, deckY = C.r(50, 80) * S, dh = C.r(14, 22) * S;
+  const pw = C.r(22, 32) * S, pd = C.r(44, 64) * S;
+  const len = n * span;
+  let top = 0;
+  for (let i = 0; i <= n; i++) {
+    const x = -len / 2 + i * span;
+    C.piece(x, (BASE + deckY) / 2, 0, pw, deckY - BASE, pd);
+    // corbels stepping out under the deck: the arches' shoulders
+    for (let k = 1; k <= 3; k++) {
+      const cw = pw + k * 2 * C.r(6, 9) * S, ch = C.r(5, 8) * S;
+      C.piece(x, deckY - (4 - k) * ch * 0.9 - ch / 2, 0, cw, ch, pd * (1 - k * 0.04), { attach: FACE.PY, params: { minLeaf: 4 } });
+    }
+    // pylons on some piers
+    if (C.rng() < 0.55) {
+      const ph = C.r(40, 120) * S;
+      C.piece(x, deckY + dh + ph / 2, 0, pw * 0.7, ph, pd * 0.5);
+      top = Math.max(top, deckY + dh + ph);
+    }
+  }
+  // deck, span by span — and the odd one fallen away
+  for (let i = 0; i < n; i++) {
+    if (n > 4 && i > 0 && i < n - 1 && C.rng() < 0.18) continue;
+    const x = -len / 2 + (i + 0.5) * span;
+    C.piece(x, deckY + dh / 2, 0, span + pw * 0.5, dh, pd * 0.85, { attach: -1 });
+    C.piece(x, deckY - 0.7, 0, span - pw * 0.6, 1.4, pd * 0.25, { glow: 1, greeble: false, attach: -1 });
+  }
+  return C.result({ height: Math.max(top, deckY + dh), radius: len / 2 + pw });
+}
+
+// ── a dome half-drowned, ringed by watchtowers ────────────────────
+function dome(seed, S = 1) {
+  const C = new Ctx(seed);
+  C.setFrame(IDENT);
+  const R = C.r(200, 320) * S, k = 0.6, sink = 0.15 * R;
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(0, -sink, 0), new THREE.Quaternion(), new THREE.Vector3(1, k, 1));
+  const g = new THREE.SphereGeometry(R, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+  C.hi.geometry(g, m, { tint: 0.2, ao: 0.9 }); C.lo.geometry(g, m, { tint: 0.2 });
+  // stepped ribs climbing the dome
+  const ribs = C.ri(10, 16);
+  for (let i = 0; i < ribs; i++) {
+    const a = (i / ribs) * Math.PI * 2;
+    for (let s = 1; s < 9; s++) {
+      const phi = (s / 9) * Math.PI / 2 * 0.98;
+      const r = R * Math.sin(phi), y = -sink + k * R * Math.cos(phi);
+      const bw = (14 - s) * S;
+      C.piece(Math.cos(a) * r, y, Math.sin(a) * r, bw, bw * 1.4, bw, { attach: -1, params: { minLeaf: 3 } });
+    }
+  }
+  // the terrace at the waterline: blocks all the way round
+  const nT = 32;
+  for (let i = 0; i < nT; i++) {
+    const a = (i / nT) * Math.PI * 2, r = R * 0.99;
+    const fr = new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a, 0)), new THREE.Vector3(1, 1, 1));
+    C.setFrame(fr);
+    C.piece(0, -4, 0, 26 * S, C.r(22, 34) * S, 2 * Math.PI * r / nT * 1.02, { attach: -1 });
+  }
+  C.setFrame(IDENT);
+  // the oculus: a lit crown on top
+  const topY = -sink + k * R;
+  C.piece(0, topY + 6 * S, 0, 40 * S, 12 * S, 40 * S);
+  C.piece(0, topY + 12.6 * S, 0, 30 * S, 1.2 * S, 30 * S, { glow: 1, greeble: false, attach: -1 });
+  C.ring(R * 0.82, 2 * S, -sink + k * R * 0.55, 0, 0, 1);
+  // watchtowers
+  let top = topY + 13 * S;
+  for (let i = 0, nW = C.ri(4, 7); i < nW; i++) {
+    const a = (i / nW) * Math.PI * 2 + C.r(-0.2, 0.2), r = R * C.r(1.25, 1.45);
+    const b = plinth(C, Math.cos(a) * r, Math.sin(a) * r, 50 * S, 50 * S, 2);
+    top = Math.max(top, tower(C, Math.cos(a) * r, b.top, Math.sin(a) * r, 26 * S, 26 * S, C.r(90, 200) * S, C.ri(3, 5)));
+  }
+  // the dome's own footprint at the waterline: a ring of boxes approximates the circle
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, rr = R * 0.5;
+    C.colliders.push({ x: Math.cos(a) * rr, z: Math.sin(a) * rr, hx: rr, hz: rr, yaw: 0, round: rr, top: topY });
+  }
+  C.casters.push({ x: 0, z: 0, r: R * 0.8, top: topY });
+  return C.result({ height: top, radius: R * 1.5 });
+}
+
+// ── a tower snapped in half, its top lying in the sea ─────────────
+function collapsed(seed, S = 1) {
+  const C = new Ctx(seed);
+  C.setFrame(IDENT);
+  const base = plinth(C, 0, 0, C.r(150, 220) * S, C.r(130, 190) * S, 2);
+  const tw = C.r(65, 95) * S, td = tw * C.r(0.8, 1.0);
+  const stub = tower(C, 0, base.top, 0, tw, td, C.r(140, 240) * S, C.ri(3, 4));
+  // the break: jagged blocks on top of the stub
+  for (let i = 0; i < 7; i++) {
+    const bh = C.r(6, 30) * S;
+    C.piece(C.r(-0.4, 0.4) * tw, stub + bh / 2 - 4 * S, C.r(-0.4, 0.4) * td, C.r(8, 26) * S, bh, C.r(8, 26) * S, { params: { minLeaf: 3 } });
+  }
+  // the fallen section: nearly flat, half sunk, pointing away from its stump
+  const L = C.r(220, 340) * S, tilt = C.r(1.25, 1.45), yaw = C.r(0, Math.PI * 2);
+  const reach = tw * 0.9 + (L / 2) * Math.sin(tilt);
+  const hc = (L / 2) * Math.cos(tilt) - 14 * S;
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, -tilt, 'YXZ'));
+  const fm = new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(yaw) * reach, hc, -Math.sin(yaw) * reach), q, new THREE.Vector3(1, 1, 1));
+  C.setFrame(fm);
+  C.piece(0, 0, 0, tw * 0.9, L, td * 0.9, { attach: -1 });
+  C.piece(0, L * 0.18, 0, tw * 0.9 + 8 * S, 5 * S, td * 0.9 + 8 * S, { greeble: false, attach: -1 });
+  // rubble in the water around the fall
+  for (let i = 0; i < 9; i++) {
+    const a = C.r(0, Math.PI * 2), r = C.r(0.2, 1.1) * reach;
+    const rm = new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * r, C.r(-6, 2) * S, Math.sin(a) * r),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(C.r(-0.4, 0.4), C.r(0, 6), C.r(-0.4, 0.4))), new THREE.Vector3(1, 1, 1));
+    C.setFrame(rm);
+    const bs = C.r(12, 34) * S;
+    C.piece(0, 0, 0, bs, bs * C.r(0.6, 1.2), bs * C.r(0.7, 1.3), { attach: -1, params: { minLeaf: 3 } });
+  }
+  return C.result({ height: stub + 30 * S, radius: reach + L / 2 });
+}
+
+export const ARCHETYPES = { spire, gate, array, shard, causeway, dome, collapsed };

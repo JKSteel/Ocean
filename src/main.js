@@ -139,7 +139,7 @@ refreshSites(0, 0);
 
 // Handle for debugging and automated checks from the console (?debug only).
 if (DEBUG) {
-  window.__ocean = { B, wind, localWind, camera, cam, siteStats, siteParts, nearProps, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
+  window.__ocean = { B, wind, localWind, camera, cam, siteStats, siteParts, nearProps, addFixedSite, refreshSites, S, applySettings, oceanUniforms, photo: null, get t() { return t; } };
   setDebugStats(() => {
     const s = siteStats();
     return `${renderer.info.render.triangles.toLocaleString()} tris  ${renderer.info.render.calls} draws

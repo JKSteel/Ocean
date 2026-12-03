@@ -6,8 +6,8 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 
 - [x] **Upgrade the near props.** Rocks are welded, noise-shaped and banded (`terrain/island.js`); the arch is rock; the ruins are rebuilt with the mega builder at sailing scale (`props/ruins.js`) — a ring gate you can sail through, monoliths, obelisk, colonnade, ziggurat.
 - [x] **Beach islands around sites.** Procedural islands (beach, cliffs, plateau, hill, palms, bushes swaying in the wind) — 1–3 around every megastructure site, and smaller ones in the near scatter. Known nit: a zig-zag of sand and grass faces where beach meets cliff.
-- [ ] **Close-range wall detail.** Geometry panels bottom out at about 5–7 m, so up close the walls rely on shader seams. Options: an extra greeble level for faces within ~300 m, or normal-mapped panel detail.
-- [ ] **More archetypes.** Arches and bridges to sail under, sunken domes, half-collapsed towers. The floating shard looks chunky and needs another pass.
+- [~] **Close-range wall detail.** Partly: the stone shader now cuts 1.6 m plates with varied stone and a lit top edge / shaded bottom edge, so walls read as relief up close. Geometry panels still stop at ~5 m; an extra near-range greeble pass is still an option.
+- [x] **More archetypes.** Causeway of arches you can sail under, a half-drowned dome ringed by watchtowers, a snapped tower with its top lying in the sea. The shard now has lit eaves, stalactites, several rings and a beam of light down to the water. Footprints handle tilted pieces.
 - [ ] **Shadows.** Nothing casts a shadow: structures don't shade the water or the boat. One shadow map aimed at the nearest structure would add a lot.
 - [ ] **Structures reflected in the water.** The sea only reflects the sky. A planar or screen-space reflection for the nearest structure would help.
 - [ ] **Real shallows.** Shelves are colour and foam only. Add seabed geometry or caustics, and have waves shrink and break over the shelf.

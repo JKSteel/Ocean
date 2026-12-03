@@ -113,6 +113,12 @@ export const megaMaterial = new THREE.ShaderMaterial({
       float s2 = seams(fuv + 0.8, 0.55, 0.025, ffp);
       float grime = fbm(vec2(fuv.x * 0.6, fuv.y * 0.04) + 3.0);
       float detail = mix(1.0, 0.55, 1.0 - s1) * mix(1.0, 0.8, 1.0 - s2);
+      // each 1.6 m plate cut from slightly different stone, its top edge
+      // catching the sky and its bottom edge in shade: reads as relief
+      vec2 pc = floor(fuv / 1.6), pf = fract(fuv / 1.6);
+      detail *= 0.9 + 0.2 * hash21(pc + 77.0);
+      float vert = 1.0 - abs(N.y);
+      detail *= 1.0 + vert * (0.22 * smoothstep(0.86, 0.96, pf.y) - 0.18 * smoothstep(0.14, 0.04, pf.y));
       detail *= 0.85 + 0.3 * grime * (1.0 - abs(N.y));
       base *= mix(detail, 1.0, smoothstep(0.5, 2.0, ffp));
 

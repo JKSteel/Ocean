@@ -22,8 +22,8 @@ const VIS = 26000;            // past this the haze has them
 const LOD_DIST = 7000;        // beyond this, massing only
 const CACHE_MAX = 14;
 
-const HEROES = ['spire', 'spire', 'gate', 'array', 'shard'];
-const SATS = ['array', 'spire', 'shard'];
+const HEROES = ['spire', 'spire', 'gate', 'array', 'shard', 'causeway', 'dome', 'collapsed'];
+const SATS = ['array', 'spire', 'shard', 'collapsed'];
 
 // ── site layout (cheap — no geometry yet) ─────────────────────────
 function layoutSite(key, x, z, seed, heroType) {
