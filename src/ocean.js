@@ -3,7 +3,9 @@ import { PAL } from './config.js';
 import { scene } from './core.js';
 import { NOISE_GLSL, SKY_GLSL, ATMOS_GLSL, CLOUD_GLSL, SHADOW_GLSL, LOGDEPTH_VERT_PARS, LOGDEPTH_VERT, LOGDEPTH_FRAG_PARS, LOGDEPTH_FRAG } from './glsl.js';
 import { skyUniforms } from './sky.js';
-import { NW, STEEPNESS, waveUniform, wavePhase, sea } from './waves.js';
+import { NW, SWELL_Q, waveUniform, wavePhase } from './waves.js';
+import { cascades } from './sea/gpu.js';
+import { N as FFT_N } from './sea/spectrum.js';
 
 // Radial grid with exponential ring spacing: dense underfoot, vast at
 // the horizon, constant screen-space triangle size in between.
@@ -42,17 +44,29 @@ function makeOceanGeometry(rings, sectors, rInner, rOuter) {
 
 export const oceanUniforms = Object.assign({
   uTime:      { value: 0 },
+  // swell (waves.js)
   uWaveA:     { value: waveUniform },
   uPhase:     { value: wavePhase },
-  uSteep:     { value: STEEPNESS },
-  uAmpScale:  { value: sea.ampScale },
+  uSwellQ:    { value: SWELL_Q },
+  uSwellScale:{ value: 1 },
+  uSeaAmp:    { value: 1 },        // rough crest height of the whole sea, for shading
+  // wind sea (sea/gpu.js): per cascade, its tile size and where the eye sits in it
+  uFftL:      { value: new THREE.Vector3(...cascades.map((c) => c.L)) },
+  uFftOff:    { value: cascades.map(() => new THREE.Vector2()) },
+  uDisp0:     { value: cascades[0].disp.texture },
+  uDisp1:     { value: cascades[1].disp.texture },
+  uDisp2:     { value: cascades[2].disp.texture },
+  uSlope0:    { value: cascades[0].slope.texture },
+  uSlope1:    { value: cascades[1].slope.texture },
+  uSlope2:    { value: cascades[2].slope.texture },
+  uWhite0:    { value: null },     // whitecap foam, cascades 0 and 1
+  uWhite1:    { value: null },
   uEye:       { value: new THREE.Vector3() },
   uDeep:      { value: new THREE.Color(PAL.deep) },
   uShallow:   { value: new THREE.Color(PAL.shallow) },
   uScatter:   { value: new THREE.Color(PAL.scatter) },
   uFoam:      { value: new THREE.Color(PAL.foam) },
-  // noise-field centres (see noise.js): ripples, crest foam, wake foam
-  uNC0:       { value: new THREE.Vector2() },
+  // noise-field centres (see noise.js): foam texture, wake and whitecap lace
   uNC1:       { value: new THREE.Vector2() },
   uNC2:       { value: new THREE.Vector2() },
   // foam map written by wake.js
@@ -82,48 +96,52 @@ export const oceanUniforms = Object.assign({
 
 // Noise scales and drifts — the CPU needs them to compute the centres.
 export const NOISE_FIELDS = [
-  { uniform: 'uNC0', scale: 0.85, vx: 0.35, vz: -0.22 },   // ripples
-  { uniform: 'uNC1', scale: 0.55, vx: 0.05, vz: 0.05 },    // crest foam
-  { uniform: 'uNC2', scale: 1.9,  vx: 0.0,  vz: 0.0 },     // wake foam
+  { uniform: 'uNC1', scale: 0.55, vx: 0.05, vz: 0.05 },    // foam, broad
+  { uniform: 'uNC2', scale: 1.9,  vx: 0.0,  vz: 0.0 },     // foam lace
   { uniform: 'uNC3', scale: 0.07, vx: 0.0,  vz: 0.0 },     // shoreline
   { uniform: 'uNC4', scale: 0.32, vx: 0.05, vz: 0.03 },    // caustics
 ];
 
 const oceanMat = new THREE.ShaderMaterial({
   uniforms: oceanUniforms,
-  defines: { NW: NW },
+  defines: { NW: NW, FFT_N: FFT_N.toFixed(1) },
   // DoubleSide so a wave crest passing over the camera still shows water
   side: THREE.DoubleSide,
   vertexShader: LOGDEPTH_VERT_PARS + /* glsl */`
-    uniform float uTime, uSteep, uAmpScale;
+    uniform float uTime, uSwellQ, uSwellScale;
     uniform vec4  uWaveA[NW];
     uniform float uPhase[NW];
     uniform vec3  uEye;
     uniform sampler2D uShoreTex;
     uniform vec2  uShoreCenter;
     uniform float uShoreSize;
+    uniform vec3  uFftL;
+    uniform vec2  uFftOff[3];
+    uniform sampler2D uDisp0, uDisp1, uDisp2;
 
     varying vec3  vWorld;
     varying vec2  vRest;      // undisplaced position, relative to the eye
     varying float vDamp;      // wave damping over shallow shelves
     varying float vHeight;
     varying float vDist;
-    varying float vCrest;
+
+    // A cascade's displacement, from the mip whose texels are about as far
+    // apart as the mesh's vertices here: waves the mesh can't hold are
+    // filtered out rather than aliased.
+    vec3 fftDisp(sampler2D tex, vec2 rel, vec2 off, float L, float spacing){
+      float lod = log2(1.5 * spacing * FFT_N / L);
+      if (lod > 8.0) return vec3(0.0);
+      return textureLod(tex, off + rel / L, max(lod, 0.0)).xyz;
+    }
 
     void main(){
       vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
       vec2 rel = wp.xz - uEye.xz;
       float dist = length(rel);
-      // The grid's spacing grows with distance from ITS centre, not the eye.
-      // Rings sit ~3.6% of their radius apart, so a wave of length L keeps
-      // 5+ vertices per cycle out to ~4.5L. Past that, displacing by it only
-      // aliases — and the aliasing crawls as the grid follows the boat. Its
-      // shape is carried on by the per-pixel normals instead.
+      // The grid's spacing grows with distance from ITS centre, not the eye:
+      // rings sit ~3.6% of their radius apart.
       float gdist = length(position.xz);
-
-      vec3 disp = vec3(0.0);
-      float crest = 0.0;
-      float bigAmp = 0.0;
+      float spacing = max(0.0356 * gdist, 0.025);
 
       // waves shrink over shallow shelves (shore.js does the same on the CPU)
       vec2 suv = (wp.xz - uShoreCenter) / uShoreSize + 0.5;
@@ -131,23 +149,26 @@ const oceanMat = new THREE.ShaderMaterial({
       if (all(greaterThan(suv, vec2(0.0))) && all(lessThan(suv, vec2(1.0))))
         damp = 1.0 - 0.75 * textureLod(uShoreTex, suv, 0.0).r;
 
+      // wind sea
+      vec3 disp = fftDisp(uDisp0, rel, uFftOff[0], uFftL.x, spacing)
+                + fftDisp(uDisp1, rel, uFftOff[1], uFftL.y, spacing)
+                + fftDisp(uDisp2, rel, uFftOff[2], uFftL.z, spacing);
+
+      // swell: a wave of length L keeps 5+ vertices per cycle out to ~4.5L;
+      // past that its shape is carried on by the per-pixel normals instead
       for (int i = 0; i < NW; i++){
         vec2  d = uWaveA[i].xy;
         float L = uWaveA[i].w;
-        float fade = (1.0 - smoothstep(L * 3.0, L * 4.5, gdist)) * damp;
-        float A = uWaveA[i].z * uAmpScale * fade;
-
+        float fade = 1.0 - smoothstep(L * 3.0, L * 4.5, gdist);
+        float A = uWaveA[i].z * uSwellScale * fade;
         float k = 6.28318530718 / L;
         float phase = k * dot(d, rel) + uPhase[i];
         float S = sin(phase), C = cos(phase);
-        float QA = (uSteep / (k * float(NW))) * fade;
-
-        disp.x += QA * d.x * C;
-        disp.z += QA * d.y * C;
+        disp.x += uSwellQ * A * d.x * C;
+        disp.z += uSwellQ * A * d.y * C;
         disp.y += A * S;
-
-        if (i < 3){ crest += A * S; bigAmp += uWaveA[i].z * uAmpScale; }
       }
+      disp *= damp;
 
       vec3 worldPos = wp + disp;
       vWorld  = worldPos;
@@ -155,18 +176,20 @@ const oceanMat = new THREE.ShaderMaterial({
       vDamp   = damp;
       vHeight = disp.y;
       vDist   = dist;
-      vCrest  = crest / max(bigAmp, 0.0001);
 
       gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
       ${LOGDEPTH_VERT}
     }
   `,
   fragmentShader: LOGDEPTH_FRAG_PARS + NOISE_GLSL + SKY_GLSL + ATMOS_GLSL + CLOUD_GLSL + SHADOW_GLSL + /* glsl */`
-    uniform float uTime, uAmpScale, uSteep;
+    uniform float uTime, uSwellScale, uSeaAmp;
     uniform vec4  uWaveA[NW];
     uniform float uPhase[NW];
+    uniform vec3  uFftL;
+    uniform vec2  uFftOff[3];
+    uniform sampler2D uSlope0, uSlope1, uSlope2, uWhite0, uWhite1;
     uniform vec3  uEye, uDeep, uShallow, uScatter, uFoam;
-    uniform vec2  uNC0, uNC1, uNC2;
+    uniform vec2  uNC1, uNC2;
     uniform sampler2D uWakeTex;
     uniform vec2  uWakeCenter;
     uniform float uWakeSize;
@@ -209,34 +232,40 @@ const oceanMat = new THREE.ShaderMaterial({
     varying float vDamp;
     varying float vHeight;
     varying float vDist;
-    varying float vCrest;
 
-    // Gerstner normal, per pixel. Each wave fades by how many pixels its
-    // cycle spans on screen, so lighting keeps every wave right out to the
-    // horizon without sparkling, whatever the mesh density.
-    vec3 waveNormal(vec2 p, float fp){
-      vec3 n = vec3(0.0, 1.0, 0.0);
+    // Swell slope, per pixel. Each wave fades by how many pixels its cycle
+    // spans on screen, so it never sparkles at the horizon.
+    vec2 swellSlope(vec2 p, float fp){
+      vec2 s = vec2(0.0);
       for (int i = 0; i < NW; i++){
         vec2  d = uWaveA[i].xy;
         float L = uWaveA[i].w;
         float w = 1.0 - smoothstep(0.18, 0.45, fp / L);
         float k = 6.28318530718 / L;
-        float A = uWaveA[i].z * uAmpScale * w * vDamp;
-        float QA = (uSteep / (k * float(NW))) * w * vDamp;
-        float phase = k * dot(d, p) + uPhase[i];
-        float S = sin(phase), C = cos(phase);
-        n.x -= d.x * k * A * C;
-        n.z -= d.y * k * A * C;
-        n.y -= QA * k * S;
+        float A = uWaveA[i].z * uSwellScale * w;
+        s += d * (k * A * cos(k * dot(d, p) + uPhase[i]));
       }
-      return normalize(n);
+      return s;
     }
 
     void main(){
       vec3 V = normalize(uEye - vWorld);
       vec2 rel = vWorld.xz - uEye.xz;       // small numbers for the noise
       float fp = length(fwidth(vRest));     // metres per pixel, here
-      vec3 N = waveNormal(vRest, fp);
+
+      // Wind-sea slope from the three cascades. The mipmaps average away
+      // waves smaller than a pixel; what they leave in (s², minus the mean
+      // slope squared) is how rough that unseen water is, and it widens the
+      // sun's highlight instead of sparkling.
+      vec4 c0 = texture2D(uSlope0, uFftOff[0] + vRest / uFftL.x);
+      vec4 c1 = texture2D(uSlope1, uFftOff[1] + vRest / uFftL.y);
+      vec4 c2 = texture2D(uSlope2, uFftOff[2] + vRest / uFftL.z);
+      vec2 slope = (c0.xy + c1.xy + c2.xy + swellSlope(vRest, fp)) * vDamp;
+      float rough = max(c0.z + c0.w - dot(c0.xy, c0.xy), 0.0)
+                  + max(c1.z + c1.w - dot(c1.xy, c1.xy), 0.0)
+                  + max(c2.z + c2.w - dot(c2.xy, c2.xy), 0.0);
+      rough *= vDamp * vDamp;
+      vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
 
       // ── wake foam map ──
       float trail = 0.0, arm = 0.0;
@@ -252,14 +281,7 @@ const oceanMat = new THREE.ShaderMaterial({
         armGrad = vec2(texture2D(uWakeTex, wuv + vec2(px, 0.0)).g - texture2D(uWakeTex, wuv - vec2(px, 0.0)).g,
                        texture2D(uWakeTex, wuv + vec2(0.0, px)).g - texture2D(uWakeTex, wuv - vec2(0.0, px)).g) * ef;
       }
-      N = normalize(N - vec3(armGrad.x, 0.0, armGrad.y) * 0.9);
-
-      // Fine ripple detail, faded out with distance to stop it fizzing.
-      float dfade = 1.0 - smoothstep(24.0, 190.0, vDist);
-      if (dfade > 0.001){
-        vec3 r = fbmd(rel * 0.85 + uNC0, fp * 0.85);
-        N = normalize(N - vec3(r.y, 0.0, r.z) * 0.42 * dfade);
-      }
+      N = normalize(N - vec3(armGrad.x, 0.0, armGrad.y) * 0.4);
 
       // ── shallows ──
       float shore = 0.0, near = 0.0;
@@ -293,7 +315,7 @@ const oceanMat = new THREE.ShaderMaterial({
       sky = mix(sky, refl.rgb, refl.a * 0.9);
 
       // Body colour: crests catch light, troughs go deep.
-      float lift = clamp(vHeight / (uAmpScale * 1.7) * 0.5 + 0.5, 0.0, 1.0);
+      float lift = clamp(vHeight / (uSeaAmp * 1.7) * 0.5 + 0.5, 0.0, 1.0);
       vec3 water = mix(uDeep, uShallow, pow(lift, 1.7));
       // churned water behind the stern is full of bubbles: paler, greener
       water = mix(water, uScatter * 0.6, clamp(trail, 0.0, 1.0) * 0.28);
@@ -329,15 +351,29 @@ const oceanMat = new THREE.ShaderMaterial({
 
       vec3 col = mix(water, sky * (1.0 - 0.3 * bsh), fres);
 
-      // Specular: a tight sun spike plus a broad sheen.
+      // Specular: a tight sun spike plus a broad sheen, each as a Blinn-Phong
+      // lobe (exponent e ~ mean-square slope m²) widened by the unseen
+      // roughness and scaled to keep its energy — far off, the spike becomes
+      // the long glitter path rather than a sharp dot that fizzes.
       vec3 H = normalize(V + uSunDir);
       float ndh = max(dot(N, H), 0.0);
-      col += uSunColor * (pow(ndh, 900.0) * 5.5 + pow(ndh, 60.0) * 0.22) * (1.0 - bsh);
+      float e1 = 2.0 / (0.0022 + rough) - 2.0;
+      float e2 = 2.0 / (0.032 + rough) - 2.0;
+      col += uSunColor * (pow(ndh, e1) * 5.5 * (e1 + 2.0) / 902.0
+                        + pow(ndh, e2) * 0.22 * (e2 + 2.0) / 62.0) * (1.0 - bsh);
 
-      // Foam on the sharpest crests.
-      float fn = fbm(rel * 0.55 + uNC1);
-      float foam = smoothstep(0.62, 0.95, vCrest) * smoothstep(0.35, 0.72, fn);
-      foam *= 1.0 - smoothstep(120.0, 520.0, vDist);
+      // Whitecaps: laid down where the wind sea's crests fold over, fading
+      // over a few seconds; broken into lace by noise up close. Far off the
+      // mips turn them into a faint, even sheen of coverage.
+      float wc = clamp((texture2D(uWhite0, uFftOff[0] + vRest / uFftL.x).r
+                      + texture2D(uWhite1, uFftOff[1] + vRest / uFftL.y).r) * vDamp, 0.0, 1.0);
+      float foam = 0.0;
+      if (wc > 0.002){
+        float lace = 1.0 - smoothstep(120.0, 400.0, vDist);
+        float wn = lace > 0.0 ? clamp((fbm(rel * 1.9 + uNC2) - 0.22) / 0.56, 0.0, 1.0) : 0.5;
+        float laced = smoothstep(1.05 - wc * 0.9, 1.3 - wc * 0.9, wn + 0.1) * min(wc * 1.6, 1.0);
+        foam = mix(wc * 0.55, laced, lace) * (0.6 + 0.4 * fbm(rel * 0.55 + uNC1));
+      }
       // Wake foam: coverage from the map, broken up by noise so it reads as
       // bubbles and lace rather than paint.
       if (trail + arm > 0.002){

@@ -13,7 +13,7 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 - [x] **Real shallows.** Waves shrink by up to 75% over the shelves — on the GPU surface and in the CPU physics, so the boat matches — and caustics dance on the sand. No seabed geometry: the turquoise and caustics carry it.
 - [x] **Clouds with depth.** World-anchored cloud deck with drifting shadows, plus towering cumulus banked along the horizon.
 - [x] **Full day/night cycle.** Settings now have Time of day and Day passes (0 = held still, or N real minutes per day). Night palette, moonlight (the light swaps to the moon below the horizon), stars, the planet lit by the hidden sun, glyphs glowing brighter, a lantern on the stern, foam lit by whatever light there is.
-- [~] **Ocean detail.** 10 waves now, including a long cross-swell off the wind and chop at odd angles. A full spectrum (FFT) would still be a step up.
+- [x] **Ocean detail.** Full-spectrum FFT ocean (`src/sea/`): a JONSWAP wind sea in three GPU cascades (420 m, 61 m, 9.7 m tiles), driven by wind speed and direction, with whitecaps where crests fold, plus a long analytic swell underneath. The boat rides an exact CPU copy of the long-wave cascade. ~1.3 ms GPU + 0.7 ms CPU per frame on the Arc 140T.
 - [x] Small things: light through the sail, a shadow under the boat (hull and sail, projected along the sun).
 
 ## Sailing and gameplay
@@ -27,4 +27,5 @@ What's left from the first review, plus gaps found while building. Roughly in pr
 - [x] **Performance on weaker machines.** Adaptive resolution (`src/perf.js`) now steps down to ×0.5 when frames run slow, and back up with headroom. It only helps when the GPU is the bottleneck. Untested on hardware other than the Intel Arc 140T.
 - [x] **Shareable build.** `npm run build` makes one self-contained `dist/index.html` (~590 KB) that opens straight from disk.
 - [x] **Hide the debug hooks.** Behind `?debug` now, which also shows a frame-rate / triangle overlay.
-- [x] **Waves near the camera.** Checked: the faded waves add up to under 0.1 m there, well inside the camera's 1.1 m clearance. No change needed.
+- [x] **Waves near the camera.** The camera keeps 1.1 m above the CPU sea; the short cascades the CPU doesn't hold add at most ~0.3 m even in a gale. No change needed.
+- [x] **Testing speed.** Settings → World speed (×0.1–16) and Boat speed (×1–32); physics runs in substeps so neither skips through walls.

@@ -13,6 +13,7 @@ const FAST = 1 / 57;          // sustained frames faster than this: try going ba
 const HOLD_DOWN = 1.5;        // seconds of slow frames before dropping
 const HOLD_UP = 6;            // seconds of fast frames before raising
 const COOLDOWN = 20;          // after dropping, don't raise again for this long
+const WARMUP = 5;             // seconds: startup hitches (shaders compiling) don't count
 
 const base = Math.min(window.devicePixelRatio, 2);
 let step = 0;
@@ -28,7 +29,10 @@ function apply() {
   onChange();
 }
 
+let age = 0;
 export function updatePerf(rawDt) {
+  if (DEBUG) updateOverlay(rawDt);
+  if ((age += rawDt) < WARMUP) return;
   avg += (rawDt - avg) * 0.1;
   sinceDrop += rawDt;
   slowFor = avg > SLOW ? slowFor + rawDt : 0;
@@ -38,7 +42,6 @@ export function updatePerf(rawDt) {
   } else if (fastFor > HOLD_UP && step > 0 && sinceDrop > COOLDOWN) {
     step--; fastFor = 0; apply();
   }
-  if (DEBUG) updateOverlay(rawDt);
 }
 
 // ── debug overlay ─────────────────────────────────────────────────

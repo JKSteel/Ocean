@@ -3,8 +3,6 @@
 // ═══════════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { S } from './config.js';
-import { sea, updateWaveUniforms } from './waves.js';
-import { oceanUniforms } from './ocean.js';
 import { skyMat } from './sky.js';
 
 export const wind = {
@@ -29,15 +27,6 @@ export function updateWind(t, dt) {
   wind.speed = Math.max(0.2, wind.speed + (wind.targetSpeed + wind.gust - wind.speed) * Math.min(1, dt * 0.5));
 
   wind.vec.set(Math.sin(wind.angle), Math.cos(wind.angle)).multiplyScalar(wind.speed);
-
-  // the sea follows the wind, but reluctantly
-  let dA = wind.angle - sea.swellAngle;
-  while (dA > Math.PI) dA -= Math.PI * 2;
-  while (dA < -Math.PI) dA += Math.PI * 2;
-  sea.swellAngle += dA * Math.min(1, dt * 0.045);
-  updateWaveUniforms();
-
-  sea.ampScale = THREE.MathUtils.clamp(0.14 + (wind.speed - 3.0) * 0.072, 0.06, 0.95) * S.waves;
-  oceanUniforms.uAmpScale.value = sea.ampScale;
   skyMat.uniforms.uWind.value.set(Math.sin(wind.angle), Math.cos(wind.angle));
+  // the sea follows, reluctantly: see updateSea in waves.js
 }
