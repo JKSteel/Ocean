@@ -39,10 +39,35 @@ let timeSync = 0;
 const _lan = new THREE.Vector3();
 let siteAcc = 0;
 
+const _hit = { strength: 0, x: 0, z: 0, nx: 0, nz: 0 };
+
+// Physics in substeps: none longer than 1/60 s, none moving the boat more
+// than 1.5 m (so a boosted boat can't skip through a wall).
+function stepPhysics(t0, dt) {
+  const travel = Math.abs(B.speed) * S.boatSpeed * dt;
+  const n = Math.min(48, Math.max(1, Math.ceil(dt * 60 - 1e-6), Math.ceil(travel / 1.5)));
+  const h = dt / n;
+  const ctl = readControls();
+  let info, seat;
+  _hit.strength = 0;
+  for (let i = 1; i <= n; i++) {
+    const ti = t0 + h * i;
+    updateWind(ti, h);
+    updateLocalWind(B.x, B.z, ti, h);
+    info = stepBoat(h, ti, ctl);
+    const hit = collideBoat();
+    if (hit.strength > _hit.strength) Object.assign(_hit, hit);
+    seat = seatBoat(ti, h);
+  }
+  return { info, seat, hit: _hit };
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
-  const dt = Math.min(rawDt, 1 / 20);
+  const frameDt = Math.min(rawDt, 1 / 20);   // real time
+  const dt = frameDt * S.simSpeed;           // world time
+  const t0 = t;
   t += dt;
   updatePerf(rawDt);
   renderer.info.reset();
@@ -54,10 +79,7 @@ function animate() {
     if ((timeSync += dt) > 0.5) { timeSync = 0; syncSetting('time'); }
   }
 
-  updateWind(t, dt);
-  updateLocalWind(B.x, B.z, t, dt);
-  const info = stepBoat(dt, t, readControls());
-  const hit = collideBoat();
+  const { info, seat, hit } = stepPhysics(t0, dt);
   if (hit.strength > 0.5) {
     // spray thrown up the wall, and a jolt
     const y = oceanHeightAt(hit.x, hit.z, t).y;
@@ -70,7 +92,6 @@ function animate() {
     }
     cam.shake = Math.min(1, cam.shake + hit.strength * 0.3);
   }
-  const seat = seatBoat(t, dt);
   updateCamera(dt, t);
   // debug: __ocean.photo = { pos: [x,y,z], look: [x,y,z] } pins the camera
   if (DEBUG && window.__ocean?.photo) {
@@ -113,7 +134,7 @@ function animate() {
   updateParticles(dt, t, seat);
   updateBirds(t, dt, B.x, B.z);
 
-  islandAcc += dt;
+  islandAcc += frameDt;       // real time: a boosted boat needs refreshing just as often
   if (islandAcc > 0.6) {
     islandAcc = 0;
     refreshIslands(B.x, B.z);
@@ -122,8 +143,8 @@ function animate() {
   updateProps(t, dt, camera.position);
   updateSites(t, dt, camera.position);
 
-  updateDiscovery(dt, B.x, B.z, B.heading);
-  updateUI(dt, info);
+  updateDiscovery(frameDt, B.x, B.z, B.heading);
+  updateUI(frameDt, info);
   updateReflection();
   composer.render();
 }

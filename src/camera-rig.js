@@ -37,6 +37,11 @@ renderer.domElement.addEventListener('wheel', (e) => {
 const _camTarget = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 export function updateCamera(dt, t) {
+  // travel from the boat-speed boost moves the camera rigidly, no lag
+  cam.pos.x += B.carryX; cam.pos.z += B.carryZ;
+  cam.look.x += B.carryX; cam.look.z += B.carryZ;
+  B.carryX = B.carryZ = 0;
+
   cam.dist += (cam.targetDist - cam.dist) * Math.min(1, dt * 3.0);
 
   // pull back and drop a little as speed builds

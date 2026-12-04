@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { localWind } from '../windshadow.js';
 import { sampleOcean, oceanHeightAt } from '../waves.js';
 import { boat, BOAT_LEN, BOAT_BEAM } from './model.js';
+import { S } from '../config.js';
 
 export const B = {
   x: 0, z: 0, y: 0,
@@ -21,6 +22,7 @@ export const B = {
   luff: 0,
   autoTrim: true,
   drive: 0,
+  carryX: 0, carryZ: 0,  // boosted travel not yet handed to the camera
 };
 
 export const MAX_SHEET = THREE.MathUtils.degToRad(84);
@@ -133,8 +135,13 @@ export function stepBoat(dt, t, ctl) {
   // ── integrate position ──────────────────────────────────────────
   _fwd.set(Math.sin(B.heading), Math.cos(B.heading));
   _right.set(-Math.cos(B.heading), Math.sin(B.heading));
-  B.x += (_fwd.x * B.speed + _right.x * B.lateral) * dt;
-  B.z += (_fwd.y * B.speed + _right.y * B.lateral) * dt;
+  // The boat-speed setting stretches the distance covered, not the physics:
+  // the hull still feels its real speed. The stretched part is passed to the
+  // camera (carryX/Z), which would otherwise trail far behind.
+  const mx = (_fwd.x * B.speed + _right.x * B.lateral) * dt;
+  const mz = (_fwd.y * B.speed + _right.y * B.lateral) * dt;
+  B.x += mx * S.boatSpeed; B.z += mz * S.boatSpeed;
+  B.carryX += mx * (S.boatSpeed - 1); B.carryZ += mz * (S.boatSpeed - 1);
 
   return { beta, absB, appSpeed, windSide };
 }

@@ -60,7 +60,12 @@ const SETTINGS = [
   { key: 'exposure', label: 'Brightness',  min: 0.45, max: 1.8, step: 0.01, fmt: v => v.toFixed(2) },
   { key: 'bloom',    label: 'Glow',        min: 0,    max: 1.4, step: 0.02, fmt: v => v.toFixed(2) },
   { key: 'fov',      label: 'View',        min: 38,   max: 82,  step: 1,    fmt: v => v.toFixed(0) + '°' },
+  // stepped sliders: the slider picks an index into `values`
+  { key: 'simSpeed',  label: 'World speed', values: [0.1, 0.25, 0.5, 1, 2, 4, 8, 16], fmt: v => v + '×' },
+  { key: 'boatSpeed', label: 'Boat speed',  values: [1, 2, 4, 8, 16, 32],            fmt: v => v + '×' },
 ];
+const toSlider = (spec, v) => spec.values ? Math.max(0, spec.values.indexOf(v)) : v;
+const fromSlider = (spec, x) => spec.values ? spec.values[Math.round(x)] : x;
 
 export function applySettings() {
   bloom.strength = S.bloom;
@@ -82,7 +87,7 @@ export function applyTime() {
 export function syncSetting(key) {
   const r = uiRows[key];
   if (!r) return;
-  r.inp.value = S[key];
+  r.inp.value = toSlider(r.spec, S[key]);
   r.valEl.textContent = r.spec.fmt(S[key]);
 }
 
@@ -97,9 +102,11 @@ for (const spec of SETTINGS) {
 
   const inp = document.createElement('input');
   inp.type = 'range';
-  inp.min = spec.min; inp.max = spec.max; inp.step = spec.step; inp.value = S[spec.key];
+  if (spec.values) { inp.min = 0; inp.max = spec.values.length - 1; inp.step = 1; }
+  else { inp.min = spec.min; inp.max = spec.max; inp.step = spec.step; }
+  inp.value = toSlider(spec, S[spec.key]);
   inp.addEventListener('input', () => {
-    S[spec.key] = parseFloat(inp.value);
+    S[spec.key] = fromSlider(spec, parseFloat(inp.value));
     valEl.textContent = spec.fmt(S[spec.key]);
     applySettings();
   });
@@ -112,10 +119,7 @@ for (const spec of SETTINGS) {
 
 document.getElementById('reset').addEventListener('click', () => {
   Object.assign(S, DEFAULTS);
-  for (const k in uiRows) {
-    uiRows[k].inp.value = S[k];
-    uiRows[k].valEl.textContent = uiRows[k].spec.fmt(S[k]);
-  }
+  for (const k in uiRows) syncSetting(k);
   applySettings();
   flashNote('defaults restored');
 });
@@ -172,7 +176,8 @@ export function updateUI(dt, info) {
   elSailTick.setAttribute('transform', `rotate(${(180 - sdeg).toFixed(1)})`);
   elSailTick.setAttribute('opacity', (0.9 - B.luff * 0.55).toFixed(2));
 
-  elKnots.textContent = (Math.max(0, B.speed) * 1.94384).toFixed(1);
+  // speed over the ground, boost included; the arc below stays the sailing speed
+  elKnots.textContent = (Math.max(0, B.speed) * S.boatSpeed * 1.94384).toFixed(S.boatSpeed > 1 ? 0 : 1);
 
   // the nearest unfound place, relative to the bow (clockwise = starboard)
   if (lead.bearing === null) elLead.setAttribute('opacity', '0');

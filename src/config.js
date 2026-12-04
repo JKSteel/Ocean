@@ -41,6 +41,9 @@ export const DEFAULTS = {
   exposure: 1.05,
   bloom:    0.52,
   fov:      54,
+  // testing and travel: not saved, and Reset puts them back to 1
+  simSpeed:  1,     // multiplier on the whole world's clock
+  boatSpeed: 1,     // multiplier on how far the boat goes for its speed
 };
 export const S = Object.assign({}, DEFAULTS);
 
